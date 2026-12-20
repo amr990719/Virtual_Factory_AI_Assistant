@@ -1,0 +1,8 @@
+{
+    "name": "Factory.App",
+    "rootNamespace": "Factory.App",
+    "references": ["Factory.Contract", "Factory.Client", "Unity.InputSystem"],
+    "overrideReferences": true,
+    "precompiledReferences": ["Newtonsoft.Json.dll"],
+    "autoReferenced": false
+}

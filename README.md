@@ -4,7 +4,7 @@ A **simulation-backed digital twin prototype**: a small factory with 5 CNC machi
 
 Its physics and thresholds are illustrative. They are not calibrated for real industrial equipment. The twin uses the same equations as the simulated plant, which makes its job easier than it would be in a real factory.
 
-**Status: Milestone 3 of 6.** The plant and the twin run in a backend with databases, a knowledge graph and a live API. The Unity application and the AI assistant don't exist yet. See the [plan](docs/plan.md).
+**Status: Milestone 4 of 6.** The plant and the twin run in a backend with databases, a knowledge graph and a live API, and a Unity application shows and controls them. The AI assistant doesn't exist yet. See the [plan](docs/plan.md).
 
 ## Quickstart
 
@@ -17,6 +17,10 @@ docker compose up --build
 ```
 
 This starts the factory, PostgreSQL and Neo4j. Open `http://127.0.0.1:8000/docs` to try the API, or follow [operations.md](docs/operations.md), which also explains the settings and what happens when something fails.
+
+Then open `unity-client/` in Unity 6000.7.1f1, open the scene `Assets/Factory/Scenes/Factory.unity` and press Play. The [guide](docs/unity-client.md) explains how to use the controls.
+
+![The Unity application during a cooling failure](docs/images/advisory.png)
 
 ### Without Docker
 
@@ -46,7 +50,7 @@ To measure how well the twin detects faults, run `uv run python ../eval/twin_eva
 
 ## Architecture
 
-Unity and the AI assistant come in later milestones.
+The AI assistant comes in a later milestone.
 
 ```mermaid
 flowchart LR
@@ -67,6 +71,7 @@ flowchart LR
 
 - [Plan, status and tools](docs/plan.md)
 - [Running the backend](docs/operations.md): settings, failures, retention, development
+- [The Unity application](docs/unity-client.md): start, use, structure, tests
 - [JSON contract](docs/contract/README.md): REST, live updates, schemas and examples
 - [Knowledge graph](docs/graph-schema.md)
 - [Plant equations, units and calibration](docs/plant-model.md)

@@ -2,6 +2,107 @@
 
 Host for all results: Windows 10, 12 logical processors, Python 3.12.15, dependencies from `backend/uv.lock`.
 
+## Milestone 4: Unity application (2026-12-20)
+
+Unity 6000.7.1f1 on the same host. The commands are in [unity-client.md](unity-client.md#tests-and-build).
+
+| Check | Result |
+|---|---|
+| Edit Mode tests, with recorded runs | 131 passed, 0 skipped |
+| Play Mode tests, with recorded runs | 41 passed, 0 skipped, 53 s. The last four runs passed, see below |
+| `FullStackTests`, with the Compose stack | 3 passed, 0 skipped, 72 s |
+| Windows build (Mono, release) | Succeeded, 0 warnings, 102 MB. None of the secrets in `deployment/.env` and no test assembly is in it |
+| Backend tests | 329 passed, 0 skipped. Only the contract's documentation has changed since |
+| Lint, format, types, boundaries of the backend | Clean, 63 files, 5 contracts kept |
+
+### "Done when" criteria
+
+| Criterion | Evidence |
+|---|---|
+| Edit Mode and Play Mode tests pass | See above |
+| The full-stack check passes up to the AI step | `FullStackTests`, the built application, and the pictures below |
+
+The steps of the full-stack check:
+
+| Step | How it was checked |
+|---|---|
+| Open the factory, select CNC-01, start `cooling_failure` | Automatic, through the application's own controls |
+| Motion and telemetry agree through advisory, warning, trip, repair and restart | Automatic. The health shown, the lamps and the steps of the loop come in the documented order, the housing glows, and nothing moves or is cooled while CNC-01 is stopped. The recorded runs check motion in finer detail |
+| Displayed values match the backend | Automatic. The temperatures shown for CNC-01 are compared with the readings in PostgreSQL (465 of 465), and at the end the last value of all 20 sensors |
+| Event reasons match the backend | Automatic. Every line of the timeline is an event that the API returns, with its time |
+| Reconnect and resync | Automatic with a second connection, and by hand with the built application while the backend restarted |
+| Several clients share one simulation | Automatic: two more clients get the same run, step and parts, and don't move the simulation |
+| No duplicated parts after a reset | Automatic: the parts on the floor are exactly those of the new run |
+| Ask who is responsible | Milestone 5 |
+
+![CNC-01 at 95.6 °C, shortly before its trip: warning, derated, housing glowing red](images/warning.png)
+
+More pictures from the Editor: [advisory](images/advisory.png), [overview during the repair](images/overview.png), [graph](images/graph.png).
+
+### The built application
+
+`VirtualFactory.exe` against the Compose stack, driven by a script:
+
+| Step | Result |
+|---|---|
+| Start, with `cooling_failure` at 10× | Connected, showed the run |
+| Backend container stopped | "Disconnected", picture frozen and marked out of date |
+| Backend started again | Connected again by itself, and showed the new run |
+| Window closed | The backend saw the connection end. No error in the application's log |
+
+![The built application while the backend is stopped](images/disconnected.png)
+
+The first try showed a defect: the Windows error text kept a line break and an invisible character, so the banner had an empty line and a stray full stop. It is now one line, and a test covers it.
+
+### Measured rates
+
+Play Mode in the Editor against the Compose stack, 20 s per pace, with nothing else running. Intel i7-8750H, GeForce GTX 1060, Game view 2560×1440.
+
+| Pace | Steps per second | Median gap | 99th percentile | Longest gap | Pictures per second | Longest picture |
+|---|---|---|---|---|---|---|
+| 1× | 1.00 | 999 ms | 1011 ms | 1011 ms | 153 | 29 ms |
+| 5× | 5.00 | 200 ms | 213 ms | 214 ms | 149 | 29 ms |
+| 10× | 10.05 | 100 ms | 120 ms | 126 ms | 142 | 29 ms |
+
+The Editor ignores vertical sync, so it draws as fast as it can. A built application waits for the screen. The presentation clock keeps the picture between one and two steps behind the backend (ADR 0014). These are measurements on one host, not guarantees.
+
+### Do the tests notice bugs?
+
+33 deliberate bugs were put into the client one at a time: 14 in the first round and 19 for the reviewer's findings. A bug counts as caught when a test fails, and a change that doesn't compile counts for nothing. Three were missed at first, and each got a new test:
+
+- A running machine with a critical health lit amber instead of red.
+- A scrapped part flew to finished goods.
+- The German decimal comma. The test for it had set the culture with NUnit's `[SetCulture]`, which Unity's test runner ignores, so the test could not fail. It now sets the culture itself and checks that it took effect.
+
+All 33 are caught now.
+
+### A test that failed sometimes
+
+After vertical sync was switched on, `TheMouseSelectsOnTheFloorAndPressesButtons` failed in 2 of 3 runs of the whole suite, and never alone. Its new message showed why: the simulated mouse got no input while the Editor wasn't focused, because the Input System switches devices off in the background. The test now lets its mouse work without focus, waits until the camera stands still instead of a fixed time, and sends the click on the dashboard straight to the panel, since UI Toolkit ignores the devices without focus. The application itself was right: an unfocused window shouldn't react to clicks.
+
+### Independent review
+
+A separate reviewing agent read the code and the tests. It found no security defect, but 19 other findings. All are fixed, and the defects have tests. The ones that mattered most:
+
+1. A machine whose finished part had to wait for space played its cycle again from the start.
+2. After a restart of the backend, the picture of the old run was presented as live.
+3. Without a speed reading, a belt ran on although its conveyor had stopped.
+4. The charts showed averages of earlier readings as if they were measurements.
+5. The outcome of a command was lost if it was decided after more than a few seconds.
+6. The loop showed only the newest episode, and nothing from before a reconnect.
+7. A new configuration left the old limits in the panel of the selected asset.
+8. Stopped machines had an amber lamp.
+9. Two tests could not fail, and the full-stack tests compared too little.
+
+### Not verified
+
+- Only Windows with the Mono backend was built. IL2CPP, other systems and other computers were not tried.
+- No test looks at whole pictures. A test measures the red glow of a housing, and the pictures were looked at by hand.
+- Keyboard and mouse are tested with simulated devices, in the Editor. A click on the floor goes through the Input System. A click on the dashboard is sent straight to its panel, because UI Toolkit ignores the devices whenever the Editor doesn't have the focus.
+- The frame rate of the built application was not measured, only that of the Editor.
+- Nothing has run for days.
+- Nothing from later milestones: the AI assistant.
+
 ## Milestone 3: databases, graph and API (2026-12-20)
 
 | Check | Command, from `backend/` | Result |

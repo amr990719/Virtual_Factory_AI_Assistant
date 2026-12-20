@@ -1,0 +1,14 @@
+{
+    "name": "Factory.Editor",
+    "rootNamespace": "Factory.Editor",
+    "references": [
+        "Factory.Contract",
+        "Factory.Client",
+        "Factory.App",
+        "Unity.InputSystem",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": false
+}

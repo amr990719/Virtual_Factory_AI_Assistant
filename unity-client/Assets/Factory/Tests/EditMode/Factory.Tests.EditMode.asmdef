@@ -1,0 +1,10 @@
+{
+    "name": "Factory.Tests.EditMode",
+    "rootNamespace": "Factory.Tests",
+    "references": ["Factory.Contract", "Factory.Client", "Factory.App", "Factory.Tests.Support", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
+    "includePlatforms": ["Editor"],
+    "overrideReferences": true,
+    "precompiledReferences": ["nunit.framework.dll", "Newtonsoft.Json.dll"],
+    "autoReferenced": false,
+    "defineConstraints": ["UNITY_INCLUDE_TESTS"]
+}

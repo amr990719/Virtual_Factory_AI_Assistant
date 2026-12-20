@@ -1,0 +1,9 @@
+{
+    "name": "Factory.Tests.PlayMode",
+    "rootNamespace": "Factory.Tests",
+    "references": ["Factory.Contract", "Factory.Client", "Factory.App", "Factory.Tests.Support", "UnityEngine.TestRunner", "UnityEditor.TestRunner", "Unity.InputSystem"],
+    "overrideReferences": true,
+    "precompiledReferences": ["nunit.framework.dll", "Newtonsoft.Json.dll"],
+    "autoReferenced": false,
+    "defineConstraints": ["UNITY_INCLUDE_TESTS"]
+}

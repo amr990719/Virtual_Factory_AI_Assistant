@@ -1,0 +1,9 @@
+{
+    "name": "Factory.Tests.Support",
+    "rootNamespace": "Factory.Tests",
+    "references": ["Factory.Contract", "Factory.Client", "Factory.App"],
+    "overrideReferences": true,
+    "precompiledReferences": ["nunit.framework.dll", "Newtonsoft.Json.dll"],
+    "autoReferenced": false,
+    "defineConstraints": ["UNITY_INCLUDE_TESTS"]
+}

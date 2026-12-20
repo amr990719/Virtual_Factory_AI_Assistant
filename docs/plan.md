@@ -7,16 +7,16 @@ The full requirements are in [Spec.md](../Spec.md). Work stops after each milest
 | 1 | Headless plant: configuration, SimPy flow, equations, sensors, faults, truth log | Done, see [test-results.md](test-results.md) |
 | 2 | Twin: expected model, monitoring, control, maintenance planning, restart interlocks | Done, see [test-results.md](test-results.md) |
 | 3 | PostgreSQL, outbox, Neo4j projection, API, WebSocket, JSON contract | Done, see [test-results.md](test-results.md) |
-| 4 | Unity application | Next |
-| 5 | AI assistant and evaluation set | |
+| 4 | Unity application | Done, see [test-results.md](test-results.md) |
+| 5 | AI assistant and evaluation set | Next |
 | 6 | Full-stack verification, Windows build, documentation | |
 
-## Milestone 4 approach
+## Milestone 5 approach
 
-- A new Unity project in `unity-client/`, for Editor 6000.7.1f1 with URP. The old template in `Virtual_factory/` stays untouched.
-- The client builds on the [contract](contract/README.md). Its examples serve as fixtures for Edit Mode and Play Mode tests, and the Compose stack for the real integration.
-- First the connection, the snapshot store and the presentation clock, with tests. Then the floor and the views, then the dashboard.
-- A WebSocket transport has to be chosen that works in the Editor and in a Windows build, and pinned.
+- A bounded LangGraph workflow behind `/api/chat`, with typed, read-only tools over the existing history and graph queries.
+- Deterministic answers with evidence when no model is configured. The choice of model and the key stay on the server.
+- The **Assistant** tab of the Unity application exists and says that there is no assistant yet. It gets the chat and the evidence.
+- An evaluation set with questions whose answers can be checked against the database.
 
 ## Open points
 
@@ -29,14 +29,12 @@ The full requirements are in [Spec.md](../Spec.md). Work stops after each milest
 |---|---|---|
 | uv 0.13.6, Python 3.12.15 | Installed | Backend |
 | Docker 29.7.2, Compose 5.3.1 | Working | Databases and the backend image |
-| Unity 6000.7.1f1 (6.7), Windows and Web build support | Installed, Editor not running | Milestone 4 onwards |
-| Unity CLI 1.4.0 | Installed | Preferred way to drive the Editor |
-| MCP for Unity (CoplayDev) 10.3.0 | Configured, no Editor connected | Alternative to the CLI |
+| Unity 6000.7.1f1 (6.7), Windows and Web build support | Working, license Unity Personal. Windows builds use Mono only | Unity application |
+| Unity CLI 1.4.0 | Working | Drives the Editor: compiling, tests, pictures, builds |
+| MCP for Unity (CoplayDev) 10.3.0 | Configured, not used | Alternative to the CLI |
 | Context7 MCP | Working | Library documentation |
 | Neo4j skill for the Python driver | Used in Milestone 3 | Driver rules |
 | Official Neo4j MCP | Not configured | Optional |
-
-Not checked yet: the Unity license.
 
 ## Known risks
 

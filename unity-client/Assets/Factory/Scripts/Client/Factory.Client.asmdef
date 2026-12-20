@@ -1,0 +1,9 @@
+{
+    "name": "Factory.Client",
+    "rootNamespace": "Factory.Client",
+    "references": ["Factory.Contract"],
+    "overrideReferences": true,
+    "precompiledReferences": ["Newtonsoft.Json.dll"],
+    "autoReferenced": false,
+    "noEngineReferences": true
+}

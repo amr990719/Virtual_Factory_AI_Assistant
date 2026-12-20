@@ -1,0 +1,189 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:f="Factory.App">
+  <ui:Style src="Dashboard.uss" />
+  <ui:VisualElement name="dashboard" class="dashboard" picking-mode="Ignore">
+
+    <ui:VisualElement name="topBar" class="top-bar">
+      <ui:VisualElement class="brand">
+        <ui:Label name="factoryName" class="brand-name" text="Virtual Factory" />
+        <ui:Label class="brand-note" text="Simulation-backed digital twin prototype. Illustrative physics, not calibrated." />
+      </ui:VisualElement>
+      <ui:VisualElement class="fact">
+        <ui:Label class="fact-name" text="Run" />
+        <ui:Label name="runValue" class="fact-value" text="none" />
+      </ui:VisualElement>
+      <ui:VisualElement class="fact">
+        <ui:Label class="fact-name" text="Seed" />
+        <ui:Label name="seedValue" class="fact-value" text="none" />
+      </ui:VisualElement>
+      <ui:VisualElement class="fact">
+        <ui:Label class="fact-name" text="Simulated time" />
+        <ui:Label name="clockValue" class="fact-value fact-clock" text="--:--:--" />
+      </ui:VisualElement>
+      <ui:VisualElement class="fact">
+        <ui:Label class="fact-name" text="Connection" />
+        <ui:VisualElement class="row">
+          <f:StatusIcon name="connectionIcon" />
+          <ui:Label name="connectionValue" class="fact-value" text="Connecting" />
+        </ui:VisualElement>
+      </ui:VisualElement>
+      <ui:VisualElement class="fact">
+        <ui:Label class="fact-name" text="Graph" />
+        <ui:Label name="graphLagValue" class="fact-value" text="unknown" />
+      </ui:VisualElement>
+      <ui:VisualElement class="fact">
+        <ui:Label class="fact-name" text="AI mode" />
+        <ui:Label name="aiModeValue" class="fact-value" text="unknown" />
+      </ui:VisualElement>
+      <ui:Button name="overviewButton" class="button" text="Overview" tooltip="Show the whole factory (Home)" />
+      <ui:Button name="settingsButton" class="button" text="Settings" />
+    </ui:VisualElement>
+
+    <ui:VisualElement class="middle" picking-mode="Ignore">
+      <ui:ScrollView name="leftPanel" class="side left-panel" horizontal-scroller-visibility="Hidden">
+        <ui:Label class="heading" text="Production" />
+        <ui:VisualElement name="figures" class="figures" />
+        <ui:Label class="heading" text="Assets" />
+        <ui:VisualElement name="assetList" />
+        <ui:Label class="heading" text="Simulation" />
+        <ui:VisualElement class="row">
+          <ui:Button name="pauseButton" class="button grow" text="Pause" />
+          <ui:Button name="stepButton" class="button grow" text="Single step" />
+        </ui:VisualElement>
+        <ui:VisualElement name="paceButtons" class="row" />
+        <ui:DropdownField name="scenarioField" class="field" label="Scenario" />
+        <ui:Label name="scenarioText" class="note" />
+        <ui:TextField name="seedField" class="field" label="Seed" max-length="16" />
+        <ui:Button name="startButton" class="button button-main" text="Start a new run" />
+        <ui:Label class="heading" text="Inject a fault" />
+        <ui:DropdownField name="faultField" class="field" label="Fault" />
+        <ui:DropdownField name="faultTargetField" class="field" label="Target" />
+        <ui:Button name="faultButton" class="button" text="Inject" />
+        <ui:Label class="note" text="The twin isn't told. It has to notice." />
+      </ui:ScrollView>
+
+      <ui:VisualElement name="view" class="view" picking-mode="Ignore">
+        <ui:VisualElement name="labels" class="layer" picking-mode="Ignore" />
+        <ui:VisualElement name="banner" class="banner hidden" picking-mode="Ignore">
+          <f:StatusIcon name="bannerIcon" />
+          <ui:VisualElement class="grow">
+            <ui:Label name="bannerTitle" class="banner-title" />
+            <ui:Label name="bannerText" class="banner-text" />
+          </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement name="toasts" class="toasts" picking-mode="Ignore" />
+        <ui:Label class="hint" picking-mode="Ignore" text="Click: select  |  Right drag: orbit  |  Middle drag or WASD: pan  |  Wheel: zoom" />
+      </ui:VisualElement>
+
+      <ui:VisualElement name="rightPanel" class="side right-panel">
+        <ui:VisualElement class="tabs">
+          <ui:Button name="assetTab" class="tab" text="Asset" />
+          <ui:Button name="graphTab" class="tab" text="Graph" />
+          <ui:Button name="assistantTab" class="tab" text="Assistant" />
+        </ui:VisualElement>
+
+        <ui:VisualElement name="assetPage" class="page">
+          <ui:Label name="assetEmpty" class="empty" text="Select a machine on the floor or in the asset list to see its readings." />
+          <ui:ScrollView name="assetDetails" class="grow hidden" horizontal-scroller-visibility="Hidden">
+            <ui:VisualElement class="row">
+              <ui:Label name="assetName" class="asset-name grow" />
+              <ui:Button name="focusButton" class="button" text="Show on floor" />
+            </ui:VisualElement>
+            <ui:VisualElement class="badges">
+              <ui:VisualElement name="stateBadge" class="badge">
+                <f:StatusIcon name="stateIcon" />
+                <ui:Label name="stateText" />
+              </ui:VisualElement>
+              <ui:VisualElement name="healthBadge" class="badge">
+                <f:StatusIcon name="healthIcon" />
+                <ui:Label name="healthText" />
+              </ui:VisualElement>
+              <ui:Label name="deratedBadge" class="badge" text="Derated" />
+              <ui:Label name="twinStopBadge" class="badge" text="Stopped by the twin" />
+            </ui:VisualElement>
+            <ui:Label name="historyNote" class="note hidden" />
+            <ui:VisualElement name="charts" />
+            <ui:Label class="heading" text="Controller tags" />
+            <ui:VisualElement name="assetFacts" class="facts" />
+            <ui:VisualElement name="restartSection">
+              <ui:Label class="heading" text="Restart interlocks still open" />
+              <ui:VisualElement name="restartChecks" />
+            </ui:VisualElement>
+            <ui:Label class="heading" text="Operator commands" />
+            <ui:VisualElement class="row">
+              <ui:Button name="assetStopButton" class="button grow" text="Stop" />
+              <ui:Button name="assetStartButton" class="button grow" text="Start" />
+            </ui:VisualElement>
+            <ui:VisualElement class="row">
+              <ui:Slider name="speedSlider" class="field grow" label="Speed" low-value="0.1" high-value="1" show-input-field="true" />
+              <ui:Button name="speedButton" class="button" text="Set" />
+            </ui:VisualElement>
+            <ui:VisualElement name="coolantRow" class="row">
+              <ui:Slider name="coolantSlider" class="field grow" label="Coolant" low-value="1" high-value="1.2" show-input-field="true" />
+              <ui:Button name="coolantButton" class="button" text="Set" />
+            </ui:VisualElement>
+            <ui:Label class="note" text="The controller decides at the next step and can refuse, for example while an interlock is open." />
+          </ui:ScrollView>
+        </ui:VisualElement>
+
+        <ui:VisualElement name="graphPage" class="page hidden">
+          <ui:VisualElement class="row">
+            <ui:Label name="graphTitle" class="asset-name grow" text="Knowledge graph" />
+            <ui:Button name="graphSizeButton" class="button" text="Enlarge" />
+          </ui:VisualElement>
+          <ui:Label name="graphAsOf" class="note" />
+          <ui:Label name="graphEmpty" class="empty" text="Select a machine to see what the graph knows about it." />
+          <ui:VisualElement name="graphCanvas" class="graph-canvas hidden" />
+          <ui:VisualElement name="graphLegend" class="graph-legend hidden" />
+          <ui:ScrollView name="graphDetails" class="graph-details hidden" horizontal-scroller-visibility="Hidden">
+            <ui:Label name="graphNodeTitle" class="subheading" />
+            <ui:Label name="graphNodeText" class="note" />
+          </ui:ScrollView>
+        </ui:VisualElement>
+
+        <ui:VisualElement name="assistantPage" class="page hidden">
+          <ui:Label class="asset-name" text="Assistant" />
+          <ui:VisualElement class="chat-status">
+            <f:StatusIcon name="chatIcon" />
+            <ui:Label name="chatStatus" class="note grow" />
+          </ui:VisualElement>
+          <ui:Label class="heading" text="Questions it is meant to answer" />
+          <ui:VisualElement name="chatQuestions" />
+        </ui:VisualElement>
+      </ui:VisualElement>
+    </ui:VisualElement>
+
+    <ui:VisualElement name="bottomPanel" class="bottom-panel">
+      <ui:VisualElement class="bottom-part alerts-part">
+        <ui:Label name="alertsHeading" class="heading" text="Active alerts" />
+        <ui:ScrollView name="alerts" class="grow" horizontal-scroller-visibility="Hidden" />
+      </ui:VisualElement>
+      <ui:VisualElement class="bottom-part maintenance-part">
+        <ui:Label class="heading" text="Maintenance" />
+        <ui:VisualElement name="engineers" class="engineers" />
+        <ui:ScrollView name="workOrders" class="grow" horizontal-scroller-visibility="Hidden" />
+      </ui:VisualElement>
+      <ui:VisualElement class="bottom-part timeline-part">
+        <ui:VisualElement class="row">
+          <ui:Label class="heading grow" text="Event timeline" />
+          <ui:Label name="loopTitle" class="note" />
+        </ui:VisualElement>
+        <ui:VisualElement name="loopSteps" class="loop-steps" />
+        <ui:ScrollView name="events" class="grow" horizontal-scroller-visibility="Hidden" />
+      </ui:VisualElement>
+    </ui:VisualElement>
+
+    <ui:VisualElement name="settings" class="modal hidden">
+      <ui:VisualElement class="dialog">
+        <ui:Label class="asset-name" text="Settings" />
+        <ui:TextField name="addressField" class="field" label="Backend address" max-length="200" />
+        <ui:TextField name="tokenField" class="field" label="Admin token" max-length="200" password="true" />
+        <ui:Label class="note" text="The controls need the token that the backend was started with (FACTORY_ADMIN_TOKEN). It stays in memory until you close the program and is never saved." />
+        <ui:Label name="settingsProblem" class="problem hidden" />
+        <ui:VisualElement class="row dialog-buttons">
+          <ui:Button name="settingsCancel" class="button" text="Cancel" />
+          <ui:Button name="settingsApply" class="button button-main" text="Apply" />
+        </ui:VisualElement>
+      </ui:VisualElement>
+    </ui:VisualElement>
+  </ui:VisualElement>
+</ui:UXML>

@@ -59,7 +59,7 @@ Everything needed to place a part or pose a machine is in the snapshot. Interpol
 | Part on a conveyor | `owner_id` is the conveyor, `position_m` the distance from its start towards its end, `progress` the same as 0 to 1 |
 | Part in a buffer | `owner_id` is the buffer, `slot` its place (0 leaves first). The buffer's anchor is in the layout |
 | Part in a machine | `owner_id` is the CNC or robot, which names the same `part_id` |
-| Machine cycle | `phase`, `phase_progress` (0 to 1, stands still when the machine does), `cycle_id`. The phases are in the layout, with their duration at nominal speed |
+| Machine cycle | `phase`, `phase_progress` (0 to 1, stands still when the machine does), `cycle_id`. The phases are in the layout, with their duration at nominal speed. A `cycle_id` without a `phase` means that the work is done and the part waits for space, so show the end of the cycle |
 | Belt | The `belt_speed` sensor |
 | Coolant | `coolant_boost` |
 | Housing glow | The measured `temperature`, never `expected` |
