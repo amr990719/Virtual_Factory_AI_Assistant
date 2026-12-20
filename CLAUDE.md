@@ -1,0 +1,46 @@
+# Virtual factory
+
+Simulation-backed digital twin prototype. `Spec.md` is the specification and `docs/plan.md` the status. Stop after each milestone and wait for `continue`.
+
+## Commands (from `backend/`)
+
+```
+uv sync                                  # install, Python 3.12
+uv run pytest                            # all tests
+uv run ruff check . && uv run ruff format --check .
+uv run mypy
+uv run lint-imports                      # boundary contracts
+uv run factory-sim list
+uv run factory-sim run cooling_failure --out runs/demo
+```
+
+If another virtual environment is active, unset `VIRTUAL_ENV` first.
+
+## Layout
+
+- `backend/config/`: layout, physics, failure modes, scenarios. Change numbers here, not in code.
+- `backend/src/factory/domain/`: enums, config models, commands, observations, pure equations.
+- `backend/src/factory/plant/`: the simulated factory and its latent state.
+- `backend/src/factory/twin/`: the twin (Milestone 2).
+- `backend/src/factory/runtime/`: the simulation owner and wall-clock pacing.
+- `Virtual_factory/`: an old Unity template, ignored by Git. Don't use or edit it.
+
+## Boundaries (non-negotiable)
+
+1. One simulation owner. Only `SimulationSession` steps the plant, and everyone else queues commands.
+2. `twin` never imports `plant`. The only interface is `ObservationFrame` in and `Command` out.
+3. Latent truth (cooling efficiency, wear, faults) never appears in an observation. It goes to the truth log, which only the evaluation reads.
+4. Python decides what happens. Unity only shows committed state and submits commands.
+5. PostgreSQL is the source of truth. Neo4j is a projection that can be rebuilt.
+6. The simulation never waits for an LLM, HTTP, a database or rendering, and has no message broker.
+
+## Conventions
+
+- Simulated seconds everywhere. Units are in the names: `_s`, `_m`, `_c`, `_w`, `_kwh`.
+- Floor coordinates are metres, with x east and y north.
+- Randomness comes only from `plant.rng.generator(seed, stream, owner)`. Draw even when the value isn't used, so streams stay aligned.
+- Faults change model parameters, never a temperature, reading or status.
+- Every part is in exactly one container. Move it through `PartLedger`.
+- Commands take effect at the start of the next step, and the frame after it has the acknowledgement.
+- Record notable decisions in `docs/adr/`.
+- Never report a check as passed without running it. A skipped test is not a pass.

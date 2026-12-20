@@ -1,0 +1,28 @@
+# Stock Unity "Get Started" template that predates this project (see docs/adr/0002)
+/Virtual_factory/
+# Local tool configuration
+/.claude/
+/.mcp.json
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.import_linter_cache/
+.coverage
+dist/
+*.egg-info/
+# Secrets and run output
+.env
+/backend/runs/
+# Unity
+/unity-client/[Ll]ibrary/
+/unity-client/[Tt]emp/
+/unity-client/[Oo]bj/
+/unity-client/[Ll]ogs/
+/unity-client/[Uu]ser[Ss]ettings/
+/unity-client/[Bb]uild*/
+/unity-client/*.csproj
+/unity-client/*.sln*

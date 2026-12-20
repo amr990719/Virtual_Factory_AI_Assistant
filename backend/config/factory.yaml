@@ -1,0 +1,116 @@
+# Floor plan, process and people. Metres; x points east, y points north. Durations in seconds.
+#
+#   y=12  [ Maintenance Room ]
+#   y=8   ------------------------------ aisle ------------------------------
+#   y=4   RAW   CNC-01 .. CNC-05                      ===== CONV-02 =====> FINISHED
+#   y=1.6                                             ROBOT-01 .. ROBOT-03
+#   y=0         ============ CONV-01 ============>    [ assembly buffer ]
+id: FACTORY-01
+name: Virtual Factory
+aisle_y: 8.0
+walking_speed_m_s: 1.3
+
+areas:
+  - {id: AREA-RAW, name: Raw Material, centre: {x: -4, y: 4}, width: 4, depth: 6}
+  - {id: AREA-MACHINING, name: Machining, centre: {x: 7, y: 4}, width: 16, depth: 5}
+  - {id: AREA-TRANSFER, name: Transfer, centre: {x: 8, y: 0}, width: 20, depth: 2}
+  - {id: AREA-ASSEMBLY, name: Assembly, centre: {x: 26, y: 2}, width: 14, depth: 6}
+  - {id: AREA-FINISHED, name: Finished Goods, centre: {x: 37, y: 4}, width: 4, depth: 6}
+  - {id: AREA-MAINTENANCE, name: Maintenance Room, centre: {x: 10, y: 12}, width: 10, depth: 4}
+
+assets:
+  - {id: CNC-01, type: CNC, area: AREA-MACHINING, position: {x: 1, y: 4}, service_point: {x: 1, y: 6}}
+  - {id: CNC-02, type: CNC, area: AREA-MACHINING, position: {x: 4, y: 4}, service_point: {x: 4, y: 6}}
+  - {id: CNC-03, type: CNC, area: AREA-MACHINING, position: {x: 7, y: 4}, service_point: {x: 7, y: 6}}
+  - {id: CNC-04, type: CNC, area: AREA-MACHINING, position: {x: 10, y: 4}, service_point: {x: 10, y: 6}}
+  - {id: CNC-05, type: CNC, area: AREA-MACHINING, position: {x: 13, y: 4}, service_point: {x: 13, y: 6}}
+  - {id: CONV-01, type: CONVEYOR, area: AREA-TRANSFER, position: {x: 8.5, y: 0}, service_point: {x: 16, y: 1.2}}
+  - id: ROBOT-01
+    type: ROBOT
+    area: AREA-ASSEMBLY
+    position: {x: 22, y: 1.6}
+    service_point: {x: 21.2, y: 2.8}
+    service_route: [{x: 19.8, y: 8}, {x: 19.8, y: 2.8}]
+  - id: ROBOT-02
+    type: ROBOT
+    area: AREA-ASSEMBLY
+    position: {x: 25, y: 1.6}
+    service_point: {x: 24.2, y: 2.8}
+    service_route: [{x: 19.8, y: 8}, {x: 19.8, y: 2.8}]
+  - id: ROBOT-03
+    type: ROBOT
+    area: AREA-ASSEMBLY
+    position: {x: 28, y: 1.6}
+    service_point: {x: 27.2, y: 2.8}
+    service_route: [{x: 19.8, y: 8}, {x: 19.8, y: 2.8}]
+  - {id: CONV-02, type: CONVEYOR, area: AREA-ASSEMBLY, position: {x: 27.5, y: 4}, service_point: {x: 27.5, y: 5.2}}
+
+conveyors:
+  CONV-01:
+    start: {x: 0, y: 0}
+    end: {x: 17, y: 0}
+    nominal_speed_m_s: 0.6
+    part_spacing_m: 0.6
+    infeeds:
+      - {from_asset: CNC-01, at_m: 1}
+      - {from_asset: CNC-02, at_m: 4}
+      - {from_asset: CNC-03, at_m: 7}
+      - {from_asset: CNC-04, at_m: 10}
+      - {from_asset: CNC-05, at_m: 13}
+    discharge_to: ASSEMBLY-BUFFER
+  CONV-02:
+    start: {x: 21, y: 4}
+    end: {x: 34, y: 4}
+    nominal_speed_m_s: 0.6
+    part_spacing_m: 0.6
+    infeeds:
+      - {from_asset: ROBOT-01, at_m: 1}
+      - {from_asset: ROBOT-02, at_m: 4}
+      - {from_asset: ROBOT-03, at_m: 7}
+    discharge_to: FINISHED-GOODS
+
+engineers:
+  - id: ENG-AHMED
+    name: Ahmed
+    skills: [cnc, cooling, spindle]
+    responsible_for: [CNC-01, CNC-02, CNC-03]
+    home: {x: 8, y: 12}
+  - id: ENG-OMAR
+    name: Omar
+    skills: [mechanical, conveyors, cnc]
+    responsible_for: [CNC-04, CNC-05, CONV-01, CONV-02]
+    home: {x: 10, y: 12}
+  - id: ENG-SARA
+    name: Sara
+    skills: [robotics, electrical]
+    responsible_for: [ROBOT-01, ROBOT-02, ROBOT-03]
+    home: {x: 12, y: 12}
+
+process:
+  # Raw parts arrive a little faster than the five CNCs consume them (one per 8 s), so the CNCs
+  # are the bottleneck and the bounded raw buffer holds the supplier back.
+  raw: {arrival_interval_s: 7.0, arrival_jitter: 0.3, capacity: 12, initial_stock: 8}
+  assembly_buffer_capacity: 6
+  cnc:
+    # A pallet changer swaps parts while the spindle keeps turning, so LOAD and UNLOAD still draw
+    # power. The time-weighted mean load is 1.0.
+    phases:
+      - {name: LOAD, duration_s: 3, load: 0.6, speed_scaled: false}
+      - {name: ROUGH, duration_s: 20, load: 1.12, speed_scaled: true}
+      - {name: FINISH, duration_s: 14, load: 1.0, speed_scaled: true}
+      - {name: UNLOAD, duration_s: 3, load: 0.6, speed_scaled: false}
+    output_capacity: 2
+  robot:
+    phases:
+      - {name: APPROACH, duration_s: 2, load: 0.4, speed_scaled: true}
+      - {name: PICK, duration_s: 2, load: 0.6, speed_scaled: true}
+      - {name: TRANSFER, duration_s: 3, load: 1.0, speed_scaled: true}
+      - {name: ASSEMBLE, duration_s: 6, load: 0.8, speed_scaled: true}
+      - {name: PLACE, duration_s: 3, load: 0.9, speed_scaled: true}
+      - {name: RETURN, duration_s: 2, load: 0.4, speed_scaled: true}
+    output_capacity: 1
+  cycle_time_jitter: 0.03
+  load_jitter: 0.01
+  # A part caught in a stopped machine stays clamped and continues where it was ("resume"), or is
+  # removed and counted as scrap ("scrap").
+  interrupted_part_policy: resume

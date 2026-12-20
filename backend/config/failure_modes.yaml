@@ -1,0 +1,57 @@
+# Faults change model parameters only. Times are seconds, sampled from triangular distributions.
+modes:
+  COOLING_DEGRADED:
+    asset_types: [CNC]
+    component: COOLING_SYSTEM
+    effects: {cooling_efficiency: 0.5}
+    symptoms: [temperature above the expected value, slow temperature rise]
+    required_skill: cooling
+    inspection_time_s: {low: 20, mode: 30, high: 40}
+    repair_time_s: {low: 60, mode: 80, high: 100}
+  COOLING_FAILURE:
+    asset_types: [CNC]
+    component: COOLING_SYSTEM
+    effects: {cooling_efficiency: 0.1}
+    symptoms: [temperature above the expected value, fast temperature rise]
+    required_skill: cooling
+    inspection_time_s: {low: 20, mode: 30, high: 40}
+    repair_time_s: {low: 90, mode: 110, high: 130}
+  BEARING_WEAR:
+    asset_types: [CNC]
+    component: BEARING
+    effects: {bearing_wear_rate_per_s: 0.003}
+    symptoms: [rising vibration, slightly higher heat input]
+    required_skill: cnc
+    inspection_time_s: {low: 25, mode: 35, high: 50}
+    repair_time_s: {low: 120, mode: 150, high: 200}
+  CONVEYOR_JAM:
+    asset_types: [CONVEYOR]
+    component: BELT
+    effects: {belt_speed_factor: 0.05, belt_friction_factor: 3.0}
+    symptoms: [low belt speed despite a speed command, high motor current]
+    required_skill: conveyors
+    inspection_time_s: {low: 10, mode: 15, high: 25}
+    repair_time_s: {low: 40, mode: 60, high: 90}
+  SENSOR_DROPOUT:
+    asset_types: [CNC, ROBOT, CONVEYOR]
+    component: null
+    effects: {sensor_output: missing}
+    symptoms: [no samples from one sensor]
+    required_skill: electrical
+    inspection_time_s: {low: 10, mode: 15, high: 20}
+    repair_time_s: {low: 30, mode: 45, high: 60}
+
+inspection_without_fault_s: {low: 25, mode: 35, high: 45}
+# An inspection also reports a worn bearing without an injected fault, from this wear upwards.
+wear_finding_threshold: 0.35
+
+# Seeded random faults, active when a scenario sets `autonomous_failures: true`.
+autonomous:
+  mean_interval_s: 1800
+  minimum_gap_s: 600
+  weights:
+    COOLING_DEGRADED: 3
+    COOLING_FAILURE: 2
+    BEARING_WEAR: 2
+    CONVEYOR_JAM: 2
+    SENSOR_DROPOUT: 1

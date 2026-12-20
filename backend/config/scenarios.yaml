@@ -1,0 +1,43 @@
+cooling_failure:
+  title: Cooling failure
+  description: CNC-01 loses its cooling pump. The headline closed-loop demonstration.
+  seed: 1001
+  duration_s: 600
+  faults: [{at_s: 60, failure_mode: COOLING_FAILURE, asset_id: CNC-01}]
+cooling_degraded:
+  title: Degraded cooling
+  description: CNC-01 cooling drops to half. Derating plus coolant boost should avoid a trip.
+  seed: 1002
+  duration_s: 1200
+  faults: [{at_s: 60, failure_mode: COOLING_DEGRADED, asset_id: CNC-01}]
+cooling_failure_predictive:
+  title: Cooling failure with early inspection
+  description: Same seed and fault as cooling_failure, but an advisory triggers an inspection.
+  seed: 1001
+  duration_s: 600
+  early_inspection: true
+  faults: [{at_s: 60, failure_mode: COOLING_FAILURE, asset_id: CNC-01}]
+bearing_wear:
+  title: Bearing wear
+  description: The CNC-03 bearing loses lubrication and wears quickly, so vibration climbs.
+  seed: 1004
+  duration_s: 1500
+  faults: [{at_s: 60, failure_mode: BEARING_WEAR, asset_id: CNC-03}]
+conveyor_jam:
+  title: Conveyor jam
+  description: CONV-01 jams. Upstream queues grow and the assembly cells starve.
+  seed: 1005
+  duration_s: 900
+  faults: [{at_s: 120, failure_mode: CONVEYOR_JAM, asset_id: CONV-01}]
+sensor_dropout:
+  title: Sensor dropout
+  description: The CNC-02 temperature sensor stops sending samples.
+  seed: 1006
+  duration_s: 600
+  faults:
+    - {at_s: 60, failure_mode: SENSOR_DROPOUT, asset_id: CNC-02, sensor_id: CNC-02-TEMP}
+nominal_baseline:
+  title: Nominal baseline
+  description: Two simulated hours without faults, run unpaced.
+  seed: 1007
+  duration_s: 7200

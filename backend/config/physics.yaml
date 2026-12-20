@@ -1,0 +1,60 @@
+# Illustrative physics. Not calibrated for real industrial equipment. See docs/plant-model.md.
+dt_s: 1.0
+ambient_c: 25.0
+speed_ratio_min: 0.3
+speed_ratio_max: 1.2
+
+cnc:
+  c_thermal_j_per_k: 5000
+  k_forced_w_per_k: 44
+  k_natural_w_per_k: 20
+  k_q: 0.61
+  c_wear: 0.10
+  p_idle_w: 800
+  p_load_w: 3400
+  speed_lag_s: 1.5
+  vibration_base: 0.8
+  vibration_speed: 1.2
+  vibration_wear: 6.0
+  wear_reference_temp_c: 70
+  wear_rate_per_s: 1.0e-7
+  wear_max: 2.0
+  coolant_boost_levels: [1.0, 1.2]
+
+robot:
+  i_idle_a: 1.5
+  i_load_a: 4.5
+  effective_voltage_v: 400
+  friction_per_health_loss: 1.0
+  speed_lag_s: 0.8
+  c_thermal_j_per_k: 4000
+  k_w_per_k: 16
+  k_q: 0.25
+  nominal_utilisation: 0.75
+
+conveyor:
+  i_idle_a: 1.8
+  i_load_a: 2.4
+  effective_voltage_v: 400
+  friction_per_health_loss: 1.0
+  speed_lag_s: 1.0
+  min_transfer_speed_ratio: 0.1
+
+# Health lost per running hour at full load. The bearing and cooling system have their own models.
+component_wear_per_hour:
+  SPINDLE: 2.0e-4
+  SERVO_MOTOR: 2.0e-4
+  GEARBOX: 3.0e-4
+  DRIVE_MOTOR: 1.0e-4
+  BELT: 4.0e-4
+
+sensors:
+  CNC:
+    - {kind: temperature, suffix: TEMP, unit: "°C", noise_sd: 0.3, bias_sd: 0.2}
+    - {kind: vibration, suffix: VIB, unit: "mm/s RMS", noise_sd: 0.08, bias_sd: 0.03}
+  ROBOT:
+    - {kind: temperature, suffix: TEMP, unit: "°C", noise_sd: 0.3, bias_sd: 0.2}
+    - {kind: motor_current, suffix: CURRENT, unit: A, noise_sd: 0.06, bias_sd: 0.03}
+  CONVEYOR:
+    - {kind: belt_speed, suffix: SPEED, unit: m/s, noise_sd: 0.008, bias_sd: 0.003}
+    - {kind: motor_current, suffix: CURRENT, unit: A, noise_sd: 0.06, bias_sd: 0.03}
