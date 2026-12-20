@@ -4,7 +4,7 @@ A **simulation-backed digital twin prototype**: a small factory with 5 CNC machi
 
 Its physics and thresholds are illustrative. They are not calibrated for real industrial equipment. The twin uses the same equations as the simulated plant, which makes its job easier than it would be in a real factory.
 
-**Status: Milestone 1 of 6.** The headless plant works. The twin, databases, API, Unity application and AI assistant don't exist yet. See the [plan](docs/plan.md).
+**Status: Milestone 2 of 6.** The plant and the twin work together, without a user interface. The databases, API, Unity application and AI assistant don't exist yet. See the [plan](docs/plan.md).
 
 ## Quickstart
 
@@ -18,17 +18,19 @@ uv run factory-sim list
 uv run factory-sim run cooling_failure --out runs/demo
 ```
 
-The last command simulates 600 seconds in under a second, and writes to `runs/demo`:
+The last command simulates 600 seconds in a second or two. CNC-01 loses its cooling, and the printed timeline shows what the twin does about it: advisory, warning, derating, trip, repair and restart. It also writes to `runs/demo`:
 
 | File | Content |
 |---|---|
 | `run.json` | Run ID, seed, configuration version, production totals, outcome digest |
-| `frames.jsonl` | Everything the twin will be allowed to see, one line per simulated second |
+| `steps.jsonl` | What the twin saw, concluded and decided, one line per simulated second |
 | `truth.jsonl` | The simulator's hidden state and faults, for evaluation only |
 
-Two runs with the same scenario, seed and configuration have the same outcome digest. Add `--pace 10` to run at 10× real time instead of as fast as possible.
+Two runs with the same scenario, seed and configuration have the same outcome digest.
+- `--pace 10` runs at 10× real time instead of as fast as possible.
+- `--open-loop` switches the twin off: CNC-01 then keeps heating up and nobody repairs it.
 
-There is no controller yet, so faults run their course: in `cooling_failure`, CNC-01 keeps heating up and nobody repairs it.
+To measure how well the twin detects faults, run `uv run python ../eval/twin_evaluation.py`. It takes about 10 minutes (less with `--seeds 20`) and writes the [report](eval/reports/twin.md).
 
 ## Architecture (target)
 
@@ -51,6 +53,8 @@ flowchart LR
 
 - [Plan, status and tools](docs/plan.md)
 - [Plant equations, units and calibration](docs/plant-model.md)
+- [What the twin detects and how it reacts](docs/twin-policy.md)
+- [Twin evaluation](eval/reports/twin.md)
 - [Test results](docs/test-results.md)
 - [Decisions](docs/adr/)
 - [Specification](Spec.md)

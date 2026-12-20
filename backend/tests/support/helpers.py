@@ -5,7 +5,7 @@ from typing import Any
 
 from factory.domain.config import FactoryConfig
 from factory.plant.plant import Plant
-from factory.runtime.session import Controller, OutcomeDigest, SimulationSession
+from factory.runtime.session import OutcomeDigest, SimulationSession
 
 
 def changed(config: FactoryConfig, **paths: Any) -> FactoryConfig:
@@ -26,12 +26,11 @@ def run_digest(
     scenario: str,
     seconds: float,
     seed: int | None = None,
-    controller: Controller | None = None,
 ) -> str:
-    session = SimulationSession(config, scenario, seed=seed, controller=controller)
+    session = SimulationSession(config, scenario, seed=seed)
     digest = OutcomeDigest()
     while session.simulated_time < seconds:
-        digest.add(session.step().frame)
+        digest.add(session.step())
     return digest.hexdigest()
 
 

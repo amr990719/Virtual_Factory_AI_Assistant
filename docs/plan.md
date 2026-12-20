@@ -5,22 +5,24 @@ The full requirements are in [Spec.md](../Spec.md). Work stops after each milest
 | # | Milestone | Status |
 |---|---|---|
 | 1 | Headless plant: configuration, SimPy flow, equations, sensors, faults, truth log | Done, see [test-results.md](test-results.md) |
-| 2 | Twin: expected model, monitoring, control, maintenance planning, restart interlocks | Next |
-| 3 | PostgreSQL, outbox, Neo4j projection, API, WebSocket, JSON contract | |
+| 2 | Twin: expected model, monitoring, control, maintenance planning, restart interlocks | Done, see [test-results.md](test-results.md) |
+| 3 | PostgreSQL, outbox, Neo4j projection, API, WebSocket, JSON contract | Next |
 | 4 | Unity application | |
 | 5 | AI assistant and evaluation set | |
 | 6 | Full-stack verification, Windows build, documentation | |
 
-## Milestone 2 approach
+## Milestone 3 approach
 
-- `factory.twin` implements the `Controller` protocol in `factory.runtime.session`: one `ObservationFrame` in, commands for the next step out.
-- The expected-behaviour model reuses the thermal equations in `factory.domain.equations` with nominal parameters, driven by the observed tags.
-- Twin policy (thresholds, hold times, derating, early inspection) goes into `backend/config/twin.yaml`.
-- The §5 calibration targets are repeated with the real twin. Until then they rest on a scripted controller in `backend/tests/support/policy.py`.
-- `early_inspection` is already a scenario setting, but nothing reads it yet.
-- The restart interlock is the twin's job. The plant accepts a start on any stopped machine that isn't locked out, even with an unrepaired fault.
-- A dispatched engineer can't be recalled before the inspection ends. Decide whether the twin needs that.
-- No shipped scenario enables the autonomous failure schedule yet. It is tested, but only through a test configuration.
+- PostgreSQL is written once per step, in one transaction: the frame, the twin's events and work orders, and the graph outbox. A failed write pauses the simulation.
+- `StepRecord` in `factory.runtime.session` is what gets stored and streamed. It already separates observations, the twin's conclusions and the operator's commands, with the reason for any rejection.
+- Neo4j is filled from the outbox, so a graph failure never stops the control loop.
+- The API submits operator commands through `SimulationSession.submit()`, which applies the twin's interlocks.
+- Unpaced runs must not be slowed by a transaction per step: measure, and batch if needed.
+
+## Open points from the first two milestones
+
+- No shipped scenario enables the autonomous failure schedule yet. It is tested, but only through test configurations.
+- A dispatched engineer can't be recalled before the inspection ends, even when the fault clears by itself.
 
 ## Tools found on the development machine (2026-12-20)
 

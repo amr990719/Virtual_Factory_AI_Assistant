@@ -9,7 +9,14 @@ dependencies = ["numpy", "pydantic>=2", "pyyaml", "simpy>=4.1"]
 factory-sim = "factory.cli:main"
 
 [dependency-groups]
-dev = ["import-linter", "mypy", "pytest", "ruff", "types-pyyaml"]
+dev = [
+    "import-linter",
+    "mypy",
+    "pytest",
+    "pytest-xdist>=3.9.0",
+    "ruff",
+    "types-pyyaml",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -20,19 +27,19 @@ packages = ["src/factory"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["tests"]
+pythonpath = ["tests", "../eval"]
 addopts = "-ra --strict-markers"
 
 [tool.ruff]
 line-length = 100
-src = ["src", "tests"]
+src = ["src", "tests", "../eval"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
 ignore = ["RUF001", "RUF002", "RUF003"]
 
 [tool.mypy]
-packages = ["factory"]
+files = ["src/factory", "../eval"]
 mypy_path = "src"
 strict = true
 

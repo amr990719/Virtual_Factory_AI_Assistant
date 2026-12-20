@@ -269,6 +269,87 @@ class FailureCatalogue(Model):
     autonomous: AutonomousFailures
 
 
+# --- Twin policy (twin.yaml) -------------------------------------------------------------------
+
+
+class ResidualRule(Model):
+    kind: SensorKind
+    threshold: PositiveFloat
+    hold_s: float = Field(ge=0)
+    clear: PositiveFloat
+    clear_hold_s: float = Field(ge=0)
+    suspected: FailureMode | None
+    message: str
+
+    @model_validator(mode="after")
+    def _ordered(self) -> Self:
+        if self.clear >= self.threshold:
+            raise ValueError("a residual must clear below its threshold")
+        return self
+
+
+class LimitRule(Model):
+    kind: SensorKind
+    warning: float
+    warning_hold_s: float = Field(ge=0)
+    clear: float
+    clear_hold_s: float = Field(ge=0)
+    critical: float
+    critical_hold_s: float = Field(ge=0)
+    restart_below: float
+    restart_hold_s: float = Field(ge=0)
+    suspected_at_warning: FailureMode | None = None
+    suspected_at_critical: FailureMode | None = None
+    suspect_needs_residual: bool = False
+
+    @model_validator(mode="after")
+    def _ordered(self) -> Self:
+        if not self.restart_below <= self.clear < self.warning < self.critical:
+            raise ValueError("need restart_below <= clear < warning < critical")
+        return self
+
+
+class JamRule(Model):
+    speed_below_ratio: float = Field(gt=0, lt=1)
+    current_above_ratio: float = Field(gt=1)
+    hold_s: float = Field(ge=0)
+    clear_hold_s: float = Field(ge=0)
+
+
+class SignalLossRule(Model):
+    max_age_s: PositiveFloat
+    raise_after_s: PositiveFloat
+    clear_after_s: float = Field(ge=0)
+    stop_after_s: PositiveFloat
+
+    @model_validator(mode="after")
+    def _ordered(self) -> Self:
+        if not self.max_age_s < self.raise_after_s < self.stop_after_s:
+            raise ValueError("need max_age_s < raise_after_s < stop_after_s")
+        return self
+
+
+class Mitigation(Model):
+    speed_ratio: float = Field(gt=0, lt=1)
+    coolant_boost: float = Field(ge=1)
+
+
+class MaintenancePolicy(Model):
+    early_inspection: bool
+    warning_work_order_after_s: PositiveFloat
+    advisory_work_order_after_s: PositiveFloat
+    default_skills: dict[AssetType, str]
+
+
+class TwinPolicy(Model):
+    residuals: dict[AssetType, ResidualRule]
+    limits: dict[AssetType, tuple[LimitRule, ...]]
+    jam: JamRule
+    signal_loss: SignalLossRule
+    mitigation: Mitigation
+    maintenance: MaintenancePolicy
+
+
 # --- Scenarios (scenarios.yaml) ----------------------------------------------------------------
 
 
@@ -287,7 +368,7 @@ class Scenario(Model):
     initial_condition: Literal["warm", "cold"] = "warm"
     faults: tuple[FaultInjection, ...] = ()
     autonomous_failures: bool = False
-    early_inspection: bool = False  # twin policy flag, used from Milestone 2
+    early_inspection: bool = False  # overrides the twin's maintenance policy
 
 
 # --- Everything --------------------------------------------------------------------------------
@@ -303,6 +384,7 @@ class FactoryConfig(Model):
     layout: FactoryLayout
     physics: Physics
     failures: FailureCatalogue
+    twin: TwinPolicy
     scenarios: dict[str, Scenario]
 
     @property
@@ -330,6 +412,7 @@ class FactoryConfig(Model):
         self._check_conveyors()
         self._check_engineers()
         self._check_failures()
+        self._check_twin()
         for name, scenario in self.scenarios.items():
             for fault in scenario.faults:
                 self.check_fault(fault, f"scenario {name}")
@@ -389,6 +472,34 @@ class FactoryConfig(Model):
                 if spec.component is not None and spec.component not in COMPONENTS[asset_type]:
                     raise ValueError(f"{mode}: {asset_type} has no {spec.component}")
 
+    def _check_twin(self) -> None:
+        policy, physics = self.twin, self.physics
+        skills = {s for e in self.layout.engineers for s in e.skills}
+        for asset_type in AssetType:
+            if (
+                asset_type not in policy.residuals
+                or asset_type not in policy.limits
+                or policy.maintenance.default_skills.get(asset_type) not in skills
+            ):
+                raise ValueError(f"twin policy: incomplete for {asset_type}")
+            installed = {s.kind for s in physics.sensors[asset_type]}
+            limits = policy.limits[asset_type]
+            watched = [r.kind for r in limits]
+            if not {policy.residuals[asset_type].kind, *watched} <= installed:
+                raise ValueError(f"twin policy: a rule for {asset_type} uses a missing sensor")
+            if len(set(watched)) != len(watched):
+                raise ValueError(f"twin policy: two limits for one {asset_type} sensor")
+            suspects = {policy.residuals[asset_type].suspected} | {
+                mode for r in limits for mode in (r.suspected_at_warning, r.suspected_at_critical)
+            }
+            for mode in suspects:
+                if mode and asset_type not in self.failures.modes[mode].asset_types:
+                    raise ValueError(f"twin policy: {mode} does not apply to {asset_type}")
+        if policy.mitigation.coolant_boost not in physics.cnc.coolant_boost_levels:
+            raise ValueError("twin policy: unsupported coolant boost")
+        if policy.mitigation.speed_ratio < physics.speed_ratio_min:
+            raise ValueError("twin policy: the derated speed is below the plant's minimum")
+
     def check_fault(self, fault: FaultInjection, context: str = "fault") -> None:
         asset = next((a for a in self.layout.assets if a.id == fault.asset_id), None)
         if asset is None:
@@ -416,6 +527,7 @@ def load_config(directory: Path = DEFAULT_CONFIG_DIR) -> FactoryConfig:
             "layout": read("factory.yaml"),
             "physics": read("physics.yaml"),
             "failures": read("failure_modes.yaml"),
+            "twin": read("twin.yaml"),
             "scenarios": read("scenarios.yaml"),
         }
     )

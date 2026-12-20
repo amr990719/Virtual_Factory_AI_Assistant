@@ -6,22 +6,25 @@ Simulation-backed digital twin prototype. `Spec.md` is the specification and `do
 
 ```
 uv sync                                  # install, Python 3.12
-uv run pytest                            # all tests
-uv run ruff check . && uv run ruff format --check .
+uv run pytest -n auto                    # all tests, in parallel
+uv run ruff check --config pyproject.toml . ../eval
+uv run ruff format --check --config pyproject.toml . ../eval
 uv run mypy
 uv run lint-imports                      # boundary contracts
 uv run factory-sim list
 uv run factory-sim run cooling_failure --out runs/demo
+uv run python ../eval/twin_evaluation.py   # rewrites eval/reports/twin.md, takes minutes
 ```
 
 If another virtual environment is active, unset `VIRTUAL_ENV` first.
 
 ## Layout
 
-- `backend/config/`: layout, physics, failure modes, scenarios. Change numbers here, not in code.
+- `backend/config/`: layout, physics, failure modes, scenarios, twin policy. Change numbers here, not in code.
 - `backend/src/factory/domain/`: enums, config models, commands, observations, pure equations.
 - `backend/src/factory/plant/`: the simulated factory and its latent state.
-- `backend/src/factory/twin/`: the twin (Milestone 2).
+- `backend/src/factory/twin/`: rules, expected-behaviour model, maintenance planner, controller.
+- `eval/`: evaluations against the truth log, with reports in `eval/reports/`. Rerun after changing the plant, the twin or `config/`.
 - `backend/src/factory/runtime/`: the simulation owner and wall-clock pacing.
 - `Virtual_factory/`: an old Unity template, ignored by Git. Don't use or edit it.
 

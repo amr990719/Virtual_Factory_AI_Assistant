@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import replace
 
 import pytest
 
@@ -6,9 +7,8 @@ from factory.domain.config import FactoryConfig
 from factory.domain.observation import ObservationFrame
 from factory.plant.plant import Plant
 from factory.runtime.pacing import PacedRunner
-from factory.runtime.session import OutcomeDigest, SimulationSession, StepRecord
+from factory.runtime.session import OperatorCommand, OutcomeDigest, SimulationSession, StepRecord
 from support.helpers import changed, run_digest
-from support.policy import ScriptedCoolingPolicy
 
 
 class FakeTime:
@@ -26,13 +26,12 @@ class FakeTime:
 
 
 def paced_digest(config: FactoryConfig, pace: float | None, seconds: float) -> tuple[str, float]:
-    policy = ScriptedCoolingPolicy(config, "CNC-01", "ENG-AHMED")
-    session = SimulationSession(config, "cooling_failure", controller=policy)
+    session = SimulationSession(config, "cooling_failure")
     digest = OutcomeDigest()
     fake = FakeTime()
 
     async def on_step(record: StepRecord) -> None:
-        digest.add(record.frame)
+        digest.add(record)
 
     runner = PacedRunner(session, pace, on_step, fake.clock, fake.sleep)
     asyncio.run(runner.run(until_s=seconds))
@@ -44,6 +43,25 @@ def paced_digest(config: FactoryConfig, pace: float | None, seconds: float) -> t
 )
 def test_same_seed_gives_identical_outcomes(config: FactoryConfig, scenario: str) -> None:
     assert run_digest(config, scenario, 400) == run_digest(config, scenario, 400)
+
+
+def test_the_digest_covers_everything_except_run_id_and_wall_clock(config: FactoryConfig) -> None:
+    record = SimulationSession(config, "nominal_baseline").step()
+    command = OperatorCommand("op-1", "StopAsset", "CNC-01", None, None)
+
+    def digest(changed: StepRecord) -> str:
+        outcome = OutcomeDigest()
+        outcome.add(changed)
+        return outcome.hexdigest()
+
+    same = replace(record, run_id="other", recorded_at_utc="other")
+    assert digest(same) == digest(record)
+    for other in (
+        replace(record, frame=replace(record.frame, readings={})),
+        replace(record, twin=None),
+        replace(record, operator_commands=(command,)),
+    ):
+        assert digest(other) != digest(record)
 
 
 def test_different_seeds_differ(config: FactoryConfig) -> None:

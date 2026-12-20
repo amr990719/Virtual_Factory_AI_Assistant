@@ -9,6 +9,7 @@ from typing import Any
 from factory.domain.commands import DispatchEngineer
 from factory.domain.config import FactoryConfig
 from factory.domain.enums import EngineerPhase, FailureMode, MaintenanceEventType
+from factory.domain.knowledge import TwinKnowledge
 from factory.domain.observation import AssetTags, EngineerStatus, ObservationFrame
 from factory.plant.plant import Plant
 from factory.plant.truth import MemoryTruthLog
@@ -118,3 +119,24 @@ def test_only_measurements_reveal_a_cooling_fault_before_the_finding(config: Fac
         raise AssertionError("no inspection finding")
     assert inspected
     assert a.readings["CNC-01-TEMP"] != b.readings["CNC-01-TEMP"]
+
+
+def test_the_twin_is_not_told_how_the_simulator_works(config: FactoryConfig) -> None:
+    """Scenarios, fault effects, repair times, noise and the failure schedule stay out."""
+    knowledge = TwinKnowledge.from_config(config)
+    names = keys_and_strings(knowledge)
+    for model in (knowledge.policy, knowledge.cnc, knowledge.robot, knowledge.conveyor):
+        names |= set(type(model).model_fields)
+    secret = {
+        "scenarios",
+        "faults",
+        "effects",
+        "repair_time_s",
+        "noise_sd",
+        "bias_sd",
+        "autonomous",
+    }
+    assert not names & secret
+    sources = [p.read_text(encoding="utf-8") for p in (BACKEND / "src/factory/twin").glob("*.py")]
+    assert len(sources) >= 5
+    assert not any("FactoryConfig" in text or "load_config" in text for text in sources)

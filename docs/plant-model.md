@@ -81,17 +81,17 @@ Repairing one component leaves faults on other components in place. Cooling down
 
 ## Calibration of `cooling_failure`
 
-CNC-01 loses its cooling at t = 60 s. Measured on 2026-12-20 over the scenario's seed and seeds 0 to 199:
+CNC-01 loses its cooling at t = 60 s. Measured on 2026-12-20 with the twin in control, over the scenario's seed and seeds 0 to 199:
 
 | Target (§5) | Seed 1001 | Range over 201 runs |
 |---|---|---|
-| Residual above 5 °C for 20 s, 20–60 s after the fault | 38 s | 35–40 s |
+| Residual advisory, 20–60 s after the fault | 38 s | 34–39 s |
 | 85 °C warning, 60–120 s after the fault | 84 s | 77–86 s |
 | 95 °C trip, 120–240 s after the warning | 166 s | 131–173 s |
-| Below 75 °C before the repair finishes | 85.5 s before | 61–104 s before |
+| Below 75 °C before the repair finishes | 86 s before | 61–104 s before |
 | Restart before t = 600 s | t = 464 s | t = 418–476 s |
 
-**These runs used a scripted test controller, not the twin**, which is Milestone 2. The controller applies the §6 temperature policy to measured values.
+The figures come from the [twin evaluation](../eval/reports/twin.md), which also covers the other scenarios.
 
 Per-part load varies by 1 % (standard deviation). At 2 %, the shortest warning-to-trip time over the same seeds was exactly 120 s, with no margin.
 

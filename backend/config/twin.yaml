@@ -1,0 +1,87 @@
+# What the twin looks for and how it reacts. Illustrative thresholds. Times are simulated seconds.
+# Every rule must hold without interruption for its hold time before it changes anything.
+
+# Measured minus expected, from the nominal model. Raises an ADVISORY.
+residuals:
+  CNC:
+    kind: temperature
+    threshold: 5.0
+    hold_s: 20
+    clear: 3.0
+    clear_hold_s: 10
+    suspected: COOLING_DEGRADED
+    message: Cooling degradation suspected
+  ROBOT:
+    kind: temperature
+    threshold: 5.0
+    hold_s: 20
+    clear: 3.0
+    clear_hold_s: 10
+    suspected: null
+    message: Hotter than expected for its duty cycle
+  CONVEYOR:
+    kind: motor_current
+    threshold: 0.8
+    hold_s: 5
+    clear: 0.4
+    clear_hold_s: 5
+    suspected: CONVEYOR_JAM
+    message: Motor current too high for the belt load
+
+# Fixed limits on measured values. A critical trip latches until the restart.
+limits:
+  CNC:
+    - kind: temperature
+      warning: 85.0
+      warning_hold_s: 5
+      clear: 80.0
+      clear_hold_s: 10
+      critical: 95.0
+      critical_hold_s: 5
+      restart_below: 75.0
+      restart_hold_s: 15
+      suspected_at_warning: COOLING_DEGRADED
+      suspected_at_critical: COOLING_FAILURE
+      suspect_needs_residual: true
+    - kind: vibration
+      warning: 4.5
+      warning_hold_s: 5
+      clear: 4.0
+      clear_hold_s: 10
+      critical: 7.1
+      critical_hold_s: 5
+      restart_below: 4.0
+      restart_hold_s: 15
+      suspected_at_warning: BEARING_WEAR
+      suspected_at_critical: BEARING_WEAR
+  ROBOT:
+    - kind: temperature
+      warning: 70.0
+      warning_hold_s: 5
+      clear: 65.0
+      clear_hold_s: 10
+      critical: 80.0
+      critical_hold_s: 5
+      restart_below: 60.0
+      restart_hold_s: 15
+  CONVEYOR: []
+
+# A jam is confirmed by two sensors together: a slow belt and a high motor current.
+jam: {speed_below_ratio: 0.3, current_above_ratio: 1.5, hold_s: 8, clear_hold_s: 5}
+
+# Health is UNKNOWN as soon as a reading is missing. After `raise_after_s` the asset is derated and
+# an electrician is sent. After `stop_after_s` without the reading, the asset is stopped.
+signal_loss: {max_age_s: 1.5, raise_after_s: 5, clear_after_s: 10, stop_after_s: 120}
+
+# Applied on a warning or a lost signal, and kept until the episode ends.
+mitigation: {speed_ratio: 0.7, coolant_boost: 1.2}
+
+maintenance:
+  # A scenario can switch this on. An advisory then creates a low-priority work order at once.
+  early_inspection: false
+  # A warning gets a planned work order once derating has cleared it, or after this time.
+  warning_work_order_after_s: 300
+  # So does an advisory that never becomes a warning, for example on a machine that runs slowly.
+  advisory_work_order_after_s: 600
+  # Who to send when no failure mode is suspected.
+  default_skills: {CNC: cnc, ROBOT: robotics, CONVEYOR: conveyors}
