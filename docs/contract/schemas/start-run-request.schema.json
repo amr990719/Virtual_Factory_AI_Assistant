@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "End the active run, which stays in the history, and start another.",
+  "properties": {
+    "scenario_id": {
+      "examples": [
+        "cooling_failure"
+      ],
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "title": "Scenario Id",
+      "type": "string"
+    },
+    "seed": {
+      "anyOf": [
+        {
+          "exclusiveMaximum": 9007199254740992,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Default: the scenario's own seed",
+      "title": "Seed"
+    },
+    "paused": {
+      "default": false,
+      "description": "Stop after the first step",
+      "title": "Paused",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "scenario_id"
+  ],
+  "title": "StartRunRequest",
+  "type": "object"
+}

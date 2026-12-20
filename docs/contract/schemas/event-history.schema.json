@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Event": {
+      "properties": {
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "sequence": {
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "index": {
+          "description": "Position within the step",
+          "title": "Index",
+          "type": "integer"
+        },
+        "simulated_time_s": {
+          "title": "Simulated Time S",
+          "type": "number"
+        },
+        "recorded_at_utc": {
+          "title": "Recorded At Utc",
+          "type": "string"
+        },
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "event_type": {
+          "title": "Event Type",
+          "type": "string"
+        },
+        "correlation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The fault episode",
+          "title": "Correlation Id"
+        },
+        "summary": {
+          "description": "One line for a timeline",
+          "title": "Summary",
+          "type": "string"
+        },
+        "payload": {
+          "additionalProperties": true,
+          "description": "Depends on event_type",
+          "title": "Payload",
+          "type": "object"
+        }
+      },
+      "required": [
+        "event_id",
+        "run_id",
+        "sequence",
+        "index",
+        "simulated_time_s",
+        "recorded_at_utc",
+        "asset_id",
+        "event_type",
+        "correlation_id",
+        "summary",
+        "payload"
+      ],
+      "title": "Event",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "as_of_sequence": {
+      "title": "As Of Sequence",
+      "type": "integer"
+    },
+    "events": {
+      "description": "Newest first",
+      "items": {
+        "$ref": "#/$defs/Event"
+      },
+      "title": "Events",
+      "type": "array"
+    },
+    "more": {
+      "description": "Older events exist: repeat with before_sequence",
+      "title": "More",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "run_id",
+    "as_of_sequence",
+    "events",
+    "more"
+  ],
+  "title": "EventHistory",
+  "type": "object"
+}

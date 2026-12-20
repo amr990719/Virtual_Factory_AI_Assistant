@@ -1,0 +1,412 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "AreaLayout": {
+      "properties": {
+        "area_id": {
+          "title": "Area Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "centre": {
+          "$ref": "#/$defs/Position"
+        },
+        "width_m": {
+          "description": "Along x",
+          "title": "Width M",
+          "type": "number"
+        },
+        "depth_m": {
+          "description": "Along y",
+          "title": "Depth M",
+          "type": "number"
+        }
+      },
+      "required": [
+        "area_id",
+        "name",
+        "centre",
+        "width_m",
+        "depth_m"
+      ],
+      "title": "AreaLayout",
+      "type": "object"
+    },
+    "AssetType": {
+      "enum": [
+        "CNC",
+        "ROBOT",
+        "CONVEYOR"
+      ],
+      "title": "AssetType",
+      "type": "string"
+    },
+    "BufferLayout": {
+      "description": "Where parts wait. Finished goods aren't listed: they only count.",
+      "properties": {
+        "buffer_id": {
+          "title": "Buffer Id",
+          "type": "string"
+        },
+        "capacity": {
+          "title": "Capacity",
+          "type": "integer"
+        },
+        "anchor_id": {
+          "description": "The asset or area that it belongs to",
+          "title": "Anchor Id",
+          "type": "string"
+        },
+        "position": {
+          "$ref": "#/$defs/Position",
+          "description": "Of the anchor; the client chooses the exact offset"
+        }
+      },
+      "required": [
+        "buffer_id",
+        "capacity",
+        "anchor_id",
+        "position"
+      ],
+      "title": "BufferLayout",
+      "type": "object"
+    },
+    "ConveyorLayoutModel": {
+      "properties": {
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "start": {
+          "$ref": "#/$defs/Position"
+        },
+        "end": {
+          "$ref": "#/$defs/Position"
+        },
+        "length_m": {
+          "title": "Length M",
+          "type": "number"
+        },
+        "nominal_speed_m_s": {
+          "title": "Nominal Speed M S",
+          "type": "number"
+        },
+        "infeeds": {
+          "items": {
+            "$ref": "#/$defs/Infeed"
+          },
+          "title": "Infeeds",
+          "type": "array"
+        },
+        "discharge_to": {
+          "title": "Discharge To",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset_id",
+        "start",
+        "end",
+        "length_m",
+        "nominal_speed_m_s",
+        "infeeds",
+        "discharge_to"
+      ],
+      "title": "ConveyorLayoutModel",
+      "type": "object"
+    },
+    "CyclePhase": {
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "duration_s": {
+          "description": "At nominal speed",
+          "title": "Duration S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "duration_s"
+      ],
+      "title": "CyclePhase",
+      "type": "object"
+    },
+    "EngineerLayout": {
+      "properties": {
+        "engineer_id": {
+          "title": "Engineer Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "skills": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Skills",
+          "type": "array"
+        },
+        "responsible_for": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Responsible For",
+          "type": "array"
+        },
+        "home": {
+          "$ref": "#/$defs/Position"
+        }
+      },
+      "required": [
+        "engineer_id",
+        "name",
+        "skills",
+        "responsible_for",
+        "home"
+      ],
+      "title": "EngineerLayout",
+      "type": "object"
+    },
+    "Infeed": {
+      "properties": {
+        "from_asset_id": {
+          "title": "From Asset Id",
+          "type": "string"
+        },
+        "at_m": {
+          "title": "At M",
+          "type": "number"
+        }
+      },
+      "required": [
+        "from_asset_id",
+        "at_m"
+      ],
+      "title": "Infeed",
+      "type": "object"
+    },
+    "MachineLayout": {
+      "properties": {
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/AssetType"
+        },
+        "area_id": {
+          "title": "Area Id",
+          "type": "string"
+        },
+        "position": {
+          "$ref": "#/$defs/Position"
+        },
+        "heading_deg": {
+          "description": "Clockwise seen from above, 0 = facing north",
+          "title": "Heading Deg",
+          "type": "number"
+        },
+        "service_point": {
+          "$ref": "#/$defs/Position"
+        },
+        "components": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Components",
+          "type": "array"
+        },
+        "cycle": {
+          "description": "Empty for conveyors",
+          "items": {
+            "$ref": "#/$defs/CyclePhase"
+          },
+          "title": "Cycle",
+          "type": "array"
+        }
+      },
+      "required": [
+        "asset_id",
+        "type",
+        "area_id",
+        "position",
+        "heading_deg",
+        "service_point",
+        "components",
+        "cycle"
+      ],
+      "title": "MachineLayout",
+      "type": "object"
+    },
+    "Position": {
+      "properties": {
+        "x_m": {
+          "description": "East",
+          "title": "X M",
+          "type": "number"
+        },
+        "y_m": {
+          "description": "North",
+          "title": "Y M",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x_m",
+        "y_m"
+      ],
+      "title": "Position",
+      "type": "object"
+    },
+    "SensorKind": {
+      "enum": [
+        "temperature",
+        "vibration",
+        "motor_current",
+        "belt_speed"
+      ],
+      "title": "SensorKind",
+      "type": "string"
+    },
+    "SensorLayout": {
+      "properties": {
+        "sensor_id": {
+          "title": "Sensor Id",
+          "type": "string"
+        },
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/SensorKind"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        },
+        "warning_limit": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Warning Limit"
+        },
+        "critical_limit": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Critical Limit"
+        }
+      },
+      "required": [
+        "sensor_id",
+        "asset_id",
+        "kind",
+        "unit",
+        "warning_limit",
+        "critical_limit"
+      ],
+      "title": "SensorLayout",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "schema_version": {
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "factory_id": {
+      "title": "Factory Id",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "config_version": {
+      "title": "Config Version",
+      "type": "string"
+    },
+    "step_s": {
+      "description": "Simulated seconds per step",
+      "title": "Step S",
+      "type": "number"
+    },
+    "areas": {
+      "items": {
+        "$ref": "#/$defs/AreaLayout"
+      },
+      "title": "Areas",
+      "type": "array"
+    },
+    "machines": {
+      "items": {
+        "$ref": "#/$defs/MachineLayout"
+      },
+      "title": "Machines",
+      "type": "array"
+    },
+    "conveyors": {
+      "items": {
+        "$ref": "#/$defs/ConveyorLayoutModel"
+      },
+      "title": "Conveyors",
+      "type": "array"
+    },
+    "buffers": {
+      "items": {
+        "$ref": "#/$defs/BufferLayout"
+      },
+      "title": "Buffers",
+      "type": "array"
+    },
+    "sensors": {
+      "items": {
+        "$ref": "#/$defs/SensorLayout"
+      },
+      "title": "Sensors",
+      "type": "array"
+    },
+    "engineers": {
+      "items": {
+        "$ref": "#/$defs/EngineerLayout"
+      },
+      "title": "Engineers",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "factory_id",
+    "name",
+    "config_version",
+    "step_s",
+    "areas",
+    "machines",
+    "conveyors",
+    "buffers",
+    "sensors",
+    "engineers"
+  ],
+  "title": "Layout",
+  "type": "object"
+}

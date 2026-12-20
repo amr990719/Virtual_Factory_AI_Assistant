@@ -1,0 +1,14 @@
+{
+  "command_id": "46816492-ac0f-4840-92c3-8b608a3f922f",
+  "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+  "origin": "OPERATOR",
+  "action": "SetSpeed",
+  "asset_id": "CNC-02",
+  "parameters": {
+    "speed_ratio": 0.8
+  },
+  "status": "APPLIED",
+  "reason": null,
+  "decided_at_s": 361.0,
+  "decided_sequence": 361
+}

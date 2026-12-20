@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "pace": {
+      "description": "1, 5 or 10 simulated seconds per second",
+      "title": "Pace",
+      "type": "number"
+    }
+  },
+  "required": [
+    "pace"
+  ],
+  "title": "PaceRequest",
+  "type": "object"
+}

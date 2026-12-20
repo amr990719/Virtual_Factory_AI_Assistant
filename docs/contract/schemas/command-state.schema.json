@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "CommandOrigin": {
+      "enum": [
+        "TWIN",
+        "OPERATOR",
+        "DEMO"
+      ],
+      "title": "CommandOrigin",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "command_id": {
+      "title": "Command Id",
+      "type": "string"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "origin": {
+      "$ref": "#/$defs/CommandOrigin"
+    },
+    "action": {
+      "title": "Action",
+      "type": "string"
+    },
+    "asset_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Asset Id"
+    },
+    "parameters": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "title": "Parameters",
+      "type": "object"
+    },
+    "status": {
+      "enum": [
+        "QUEUED",
+        "APPLIED",
+        "REJECTED"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Reason"
+    },
+    "decided_at_s": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Decided At S"
+    },
+    "decided_sequence": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Decided Sequence"
+    }
+  },
+  "required": [
+    "command_id",
+    "run_id",
+    "origin",
+    "action",
+    "asset_id",
+    "parameters",
+    "status",
+    "reason",
+    "decided_at_s",
+    "decided_sequence"
+  ],
+  "title": "CommandState",
+  "type": "object"
+}

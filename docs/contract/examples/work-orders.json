@@ -1,0 +1,19 @@
+[
+  {
+    "work_order_id": "WO-0001",
+    "episode_id": "EP-0001",
+    "asset_id": "CNC-01",
+    "priority": "URGENT",
+    "status": "REPAIRING",
+    "required_skill": "cooling",
+    "reason": "Temperature above the critical limit",
+    "suspected_cause": "COOLING_FAILURE",
+    "confirmed_causes": [
+      "COOLING_FAILURE"
+    ],
+    "repaired_causes": [],
+    "engineer_id": "ENG-AHMED",
+    "created_at_s": 310.0,
+    "updated_at_s": 355.0
+  }
+]

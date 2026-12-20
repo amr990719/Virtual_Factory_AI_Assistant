@@ -1,0 +1,66 @@
+[
+  {
+    "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+    "scenario_id": "cooling_failure",
+    "seed": 1001,
+    "config_version": "4045435c2ba0",
+    "status": "RUNNING",
+    "end_reason": null,
+    "started_at_utc": "2026-12-20T12:54:18.066+00:00",
+    "ended_at_utc": null,
+    "last_sequence": 361,
+    "simulated_time_s": 361.0,
+    "production": {
+      "parts_created": 56,
+      "parts_finished": 36,
+      "parts_scrapped": 0,
+      "work_in_progress": 20,
+      "throughput_per_hour": 359.0027700831025,
+      "energy_kwh": 2.590142900237476
+    },
+    "downtime_s": {
+      "CNC-01": 51.0,
+      "CNC-02": 0.0,
+      "CNC-03": 0.0,
+      "CNC-04": 0.0,
+      "CNC-05": 0.0,
+      "CONV-01": 0.0,
+      "CONV-02": 0.0,
+      "ROBOT-01": 0.0,
+      "ROBOT-02": 0.0,
+      "ROBOT-03": 0.0
+    }
+  },
+  {
+    "run_id": "9406b90e-bae3-40d3-849f-26cc0ef0e12c",
+    "scenario_id": "nominal_baseline",
+    "seed": 1007,
+    "config_version": "4045435c2ba0",
+    "status": "ENDED",
+    "end_reason": "a new run was started",
+    "started_at_utc": "2026-12-20T12:54:17.783+00:00",
+    "ended_at_utc": "2026-12-20T12:54:18.070+00:00",
+    "last_sequence": 1,
+    "simulated_time_s": 1.0,
+    "production": {
+      "parts_created": 8,
+      "parts_finished": 0,
+      "parts_scrapped": 0,
+      "work_in_progress": 8,
+      "throughput_per_hour": 0.0,
+      "energy_kwh": 0.004850611142034043
+    },
+    "downtime_s": {
+      "CNC-01": 0.0,
+      "CNC-02": 0.0,
+      "CNC-03": 0.0,
+      "CNC-04": 0.0,
+      "CNC-05": 0.0,
+      "CONV-01": 0.0,
+      "CONV-02": 0.0,
+      "ROBOT-01": 0.0,
+      "ROBOT-02": 0.0,
+      "ROBOT-03": 0.0
+    }
+  }
+]

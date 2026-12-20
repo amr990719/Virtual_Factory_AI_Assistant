@@ -1,0 +1,76 @@
+# The headless factory with its databases. Copy .env.example to .env first, then, in this folder:
+#   docker compose up --build
+# Everything is published on this computer only. Unity isn't started here: it connects to the API.
+name: virtual-factory
+
+x-logging: &logging
+  driver: local
+  options: {max-size: 10m, max-file: "3"}
+
+services:
+  backend:
+    build: ../backend
+    image: virtual-factory-backend
+    environment:
+      FACTORY_POSTGRES_HOST: postgres
+      FACTORY_POSTGRES_PORT: "5432"
+      FACTORY_POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env first}
+      FACTORY_NEO4J_URI: bolt://neo4j:7687
+      FACTORY_NEO4J_PASSWORD: ${NEO4J_PASSWORD:?copy .env.example to .env first}
+      FACTORY_ADMIN_TOKEN: ${FACTORY_ADMIN_TOKEN:-}
+      FACTORY_SCENARIO: ${FACTORY_SCENARIO:-nominal_baseline}
+      FACTORY_CORS_ORIGINS: ${FACTORY_CORS_ORIGINS:-}
+      FACTORY_TELEMETRY_KEEP_RUNS: ${FACTORY_TELEMETRY_KEEP_RUNS:-5}
+      FACTORY_TELEMETRY_KEEP_STEPS: ${FACTORY_TELEMETRY_KEEP_STEPS:-14400}
+    ports: ["127.0.0.1:${API_PORT:-8000}:8000"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      neo4j: {condition: service_started}  # optional for the simulation, so not waited for
+    restart: unless-stopped
+    stop_grace_period: 25s  # time to end the run in the database
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  postgres:
+    image: postgres:18.7-alpine3.25
+    environment:
+      POSTGRES_USER: factory
+      POSTGRES_DB: factory
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env first}
+    ports: ["127.0.0.1:${POSTGRES_PORT:-5433}:5432"]
+    volumes: [postgres-data:/var/lib/postgresql]
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, factory]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+    logging: *logging
+
+  neo4j:
+    image: neo4j:5.26.35-community
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?copy .env.example to .env first}
+      NEO4J_server_memory_heap_initial__size: 512m
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 128m
+      NEO4J_dbms_usage__report_enabled: "false"
+    ports:
+      - "127.0.0.1:${NEO4J_HTTP_PORT:-7474}:7474"
+      - "127.0.0.1:${NEO4J_BOLT_PORT:-7687}:7687"
+    volumes: [neo4j-data:/data]
+    healthcheck:
+      test: [CMD-SHELL, 'cypher-shell -u neo4j -p "$${NEO4J_AUTH#neo4j/}" "RETURN 1"']
+      interval: 5s
+      timeout: 10s
+      retries: 24
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  postgres-data:
+  neo4j-data:

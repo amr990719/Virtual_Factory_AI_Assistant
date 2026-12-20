@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Production": {
+      "properties": {
+        "parts_created": {
+          "title": "Parts Created",
+          "type": "integer"
+        },
+        "parts_finished": {
+          "title": "Parts Finished",
+          "type": "integer"
+        },
+        "parts_scrapped": {
+          "title": "Parts Scrapped",
+          "type": "integer"
+        },
+        "work_in_progress": {
+          "title": "Work In Progress",
+          "type": "integer"
+        },
+        "throughput_per_hour": {
+          "description": "Finished parts per simulated hour so far",
+          "title": "Throughput Per Hour",
+          "type": "number"
+        },
+        "energy_kwh": {
+          "title": "Energy Kwh",
+          "type": "number"
+        }
+      },
+      "required": [
+        "parts_created",
+        "parts_finished",
+        "parts_scrapped",
+        "work_in_progress",
+        "throughput_per_hour",
+        "energy_kwh"
+      ],
+      "title": "Production",
+      "type": "object"
+    },
+    "RunSummary": {
+      "properties": {
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "scenario_id": {
+          "title": "Scenario Id",
+          "type": "string"
+        },
+        "seed": {
+          "title": "Seed",
+          "type": "integer"
+        },
+        "config_version": {
+          "title": "Config Version",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "RUNNING",
+            "ENDED",
+            "INTERRUPTED",
+            "FAILED"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "end_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "End Reason"
+        },
+        "started_at_utc": {
+          "title": "Started At Utc",
+          "type": "string"
+        },
+        "ended_at_utc": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ended At Utc"
+        },
+        "last_sequence": {
+          "title": "Last Sequence",
+          "type": "integer"
+        },
+        "simulated_time_s": {
+          "title": "Simulated Time S",
+          "type": "number"
+        },
+        "production": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Production"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "downtime_s": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "By asset",
+          "title": "Downtime S",
+          "type": "object"
+        }
+      },
+      "required": [
+        "run_id",
+        "scenario_id",
+        "seed",
+        "config_version",
+        "status",
+        "end_reason",
+        "started_at_utc",
+        "ended_at_utc",
+        "last_sequence",
+        "simulated_time_s",
+        "production",
+        "downtime_s"
+      ],
+      "title": "RunSummary",
+      "type": "object"
+    }
+  },
+  "items": {
+    "$ref": "#/$defs/RunSummary"
+  },
+  "type": "array"
+}

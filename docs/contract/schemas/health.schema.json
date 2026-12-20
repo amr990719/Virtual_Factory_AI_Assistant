@@ -1,0 +1,242 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ComponentHealth": {
+      "properties": {
+        "ok": {
+          "title": "Ok",
+          "type": "boolean"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Error"
+        }
+      },
+      "required": [
+        "ok",
+        "error"
+      ],
+      "title": "ComponentHealth",
+      "type": "object"
+    },
+    "ProjectionStatus": {
+      "description": "How far the knowledge graph follows the committed state.",
+      "properties": {
+        "available": {
+          "title": "Available",
+          "type": "boolean"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The active run",
+          "title": "Run Id"
+        },
+        "projected_sequence": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The graph is complete up to this step. Null: the run isn't in it yet",
+          "title": "Projected Sequence"
+        },
+        "lag_steps": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Latest committed step minus projected_sequence",
+          "title": "Lag Steps"
+        },
+        "lag_wall_s": {
+          "description": "Age of the oldest change not in the graph yet",
+          "title": "Lag Wall S",
+          "type": "number"
+        },
+        "pending_changes": {
+          "title": "Pending Changes",
+          "type": "integer"
+        },
+        "updated_at_utc": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When this was last checked",
+          "title": "Updated At Utc"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Error"
+        }
+      },
+      "required": [
+        "available",
+        "run_id",
+        "projected_sequence",
+        "lag_steps",
+        "lag_wall_s",
+        "pending_changes",
+        "updated_at_utc",
+        "error"
+      ],
+      "title": "ProjectionStatus",
+      "type": "object"
+    },
+    "SimulationHealth": {
+      "properties": {
+        "ok": {
+          "title": "Ok",
+          "type": "boolean"
+        },
+        "state": {
+          "title": "State",
+          "type": "string"
+        },
+        "problem": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Problem"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Run Id"
+        },
+        "sequence": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sequence"
+        },
+        "simulated_time_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Simulated Time S"
+        },
+        "last_commit_age_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Wall clock; it grows while paused",
+          "title": "Last Commit Age S"
+        }
+      },
+      "required": [
+        "ok",
+        "state",
+        "problem",
+        "run_id",
+        "sequence",
+        "simulated_time_s",
+        "last_commit_age_s"
+      ],
+      "title": "SimulationHealth",
+      "type": "object"
+    }
+  },
+  "description": "`ok` needs the simulation and PostgreSQL. Without the graph it is `degraded`.",
+  "properties": {
+    "status": {
+      "enum": [
+        "ok",
+        "degraded",
+        "unavailable"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "simulation": {
+      "$ref": "#/$defs/SimulationHealth"
+    },
+    "persistence": {
+      "$ref": "#/$defs/ComponentHealth"
+    },
+    "graph": {
+      "$ref": "#/$defs/ProjectionStatus"
+    },
+    "ai_mode": {
+      "enum": [
+        "UNAVAILABLE",
+        "DEMO",
+        "LLM"
+      ],
+      "title": "Ai Mode",
+      "type": "string"
+    },
+    "live_clients": {
+      "title": "Live Clients",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "status",
+    "simulation",
+    "persistence",
+    "graph",
+    "ai_mode",
+    "live_clients"
+  ],
+  "title": "HealthReport",
+  "type": "object"
+}

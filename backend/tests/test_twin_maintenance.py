@@ -4,9 +4,9 @@ import random
 
 import pytest
 
-from factory.domain.commands import SetSpeed, StartAsset, StopAsset
+from factory.domain.commands import CommandOrigin, SetSpeed, StartAsset, StopAsset
 from factory.domain.config import FactoryConfig, FaultInjection
-from factory.domain.enums import FailureMode, MaintenanceEventType, OperatingState
+from factory.domain.enums import AckStatus, FailureMode, MaintenanceEventType, OperatingState
 from factory.domain.events import (
     EpisodeClosed,
     EpisodeOpened,
@@ -158,11 +158,13 @@ class Invariants:
                     orders.add(order.work_order_id)
                     assert len(orders) == 1, "two work orders for one episode"
                     self.completed += order.status is WorkOrderStatus.COMPLETED
-        for command in record.operator_commands:
-            if command.rejected is None and command.action == "StopAsset":
-                self.stopped_by_operator.add(command.asset_id)
-            if command.rejected is None and command.action == "StartAsset":
-                self.stopped_by_operator.discard(command.asset_id)
+        for command in record.commands:
+            if command.origin is CommandOrigin.OPERATOR and command.status is AckStatus.APPLIED:
+                assert command.asset_id is not None
+                if command.action == "StopAsset":
+                    self.stopped_by_operator.add(command.asset_id)
+                if command.action == "StartAsset":
+                    self.stopped_by_operator.discard(command.asset_id)
         for asset_id in self.stopped_by_operator:
             state = record.frame.tags[asset_id].operating_state
             assert state in (OperatingState.STOPPED, OperatingState.MAINTENANCE)

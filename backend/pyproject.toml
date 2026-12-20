@@ -3,19 +3,37 @@ name = "factory"
 version = "0.1.0"
 description = "Simulation-backed digital twin prototype of a small virtual factory"
 requires-python = ">=3.12,<3.13"
-dependencies = ["numpy", "pydantic>=2", "pyyaml", "simpy>=4.1"]
+dependencies = [
+    "alembic>=1.20",
+    "asyncpg>=0.32.0",
+    "fastapi>=0.168.3",
+    "neo4j>=6.4.1",
+    "numpy",
+    "pydantic>=2",
+    "pydantic-settings>=2.16.4",
+    "pyyaml",
+    "simpy>=4.1",
+    "sqlalchemy[asyncio]>=2.1",
+    "uvicorn[standard]>=0.58.0",
+]
 
 [project.scripts]
+factory-api = "factory.api.app:main"
+factory-contract = "factory.contract.publish:main"
 factory-sim = "factory.cli:main"
+rebuild-graph = "factory.api.rebuild:main"
 
 [dependency-groups]
 dev = [
+    "httpx>=0.29.0",
     "import-linter",
+    "jsonschema>=4.26.0",
     "mypy",
     "pytest",
     "pytest-xdist>=3.9.0",
     "ruff",
     "types-pyyaml",
+    "websockets>=17.4",
 ]
 
 [build-system]
@@ -28,7 +46,10 @@ packages = ["src/factory"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["tests", "../eval"]
-addopts = "-ra --strict-markers"
+addopts = "-ra --strict-markers --dist loadgroup"
+markers = [
+    "integration: needs the databases of deployment/compose.test.yaml, and fails without them",
+]
 
 [tool.ruff]
 line-length = 100
@@ -67,10 +88,37 @@ forbidden_modules = ["factory.twin", "factory.runtime"]
 name = "Domain is the bottom layer"
 type = "forbidden"
 source_modules = ["factory.domain"]
-forbidden_modules = ["factory.plant", "factory.twin", "factory.runtime", "simpy"]
+forbidden_modules = [
+    "factory.plant",
+    "factory.twin",
+    "factory.runtime",
+    "factory.contract",
+    "simpy",
+]
 
 [[tool.importlinter.contracts]]
 name = "The simulation is independent of HTTP, databases and LLM clients"
 type = "forbidden"
 source_modules = ["factory.domain", "factory.plant", "factory.twin", "factory.runtime"]
-forbidden_modules = ["fastapi", "sqlalchemy", "neo4j", "httpx", "openai"]
+forbidden_modules = [
+    "factory.contract",
+    "factory.persistence",
+    "factory.graph",
+    "factory.api",
+    "fastapi",
+    "starlette",
+    "uvicorn",
+    "websockets",
+    "httpx",
+    "sqlalchemy",
+    "alembic",
+    "asyncpg",
+    "neo4j",
+    "openai",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only the API knows about HTTP, and storage never depends on the graph"
+type = "forbidden"
+source_modules = ["factory.contract", "factory.persistence"]
+forbidden_modules = ["factory.graph", "factory.api", "fastapi", "starlette", "neo4j"]

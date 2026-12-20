@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "SetCoolantBoostRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "const": "SetCoolantBoost",
+          "title": "Action",
+          "type": "string"
+        },
+        "asset_id": {
+          "examples": [
+            "CNC-01"
+          ],
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "boost": {
+          "description": "CNC only",
+          "maximum": 2,
+          "minimum": 1,
+          "title": "Boost",
+          "type": "number"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Refuse the request unless this run is the active one",
+          "title": "Run Id"
+        }
+      },
+      "required": [
+        "action",
+        "asset_id",
+        "boost"
+      ],
+      "title": "SetCoolantBoostRequest",
+      "type": "object"
+    },
+    "SetSpeedRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "const": "SetSpeed",
+          "title": "Action",
+          "type": "string"
+        },
+        "asset_id": {
+          "examples": [
+            "CNC-01"
+          ],
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "speed_ratio": {
+          "description": "1 is nominal speed",
+          "exclusiveMinimum": 0,
+          "maximum": 2,
+          "title": "Speed Ratio",
+          "type": "number"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Refuse the request unless this run is the active one",
+          "title": "Run Id"
+        }
+      },
+      "required": [
+        "action",
+        "asset_id",
+        "speed_ratio"
+      ],
+      "title": "SetSpeedRequest",
+      "type": "object"
+    },
+    "StartAssetRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "const": "StartAsset",
+          "title": "Action",
+          "type": "string"
+        },
+        "asset_id": {
+          "examples": [
+            "CNC-01"
+          ],
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Refuse the request unless this run is the active one",
+          "title": "Run Id"
+        }
+      },
+      "required": [
+        "action",
+        "asset_id"
+      ],
+      "title": "StartAssetRequest",
+      "type": "object"
+    },
+    "StopAssetRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "const": "StopAsset",
+          "title": "Action",
+          "type": "string"
+        },
+        "asset_id": {
+          "examples": [
+            "CNC-01"
+          ],
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Refuse the request unless this run is the active one",
+          "title": "Run Id"
+        }
+      },
+      "required": [
+        "action",
+        "asset_id"
+      ],
+      "title": "StopAssetRequest",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "SetCoolantBoost": "#/$defs/SetCoolantBoostRequest",
+      "SetSpeed": "#/$defs/SetSpeedRequest",
+      "StartAsset": "#/$defs/StartAssetRequest",
+      "StopAsset": "#/$defs/StopAssetRequest"
+    },
+    "propertyName": "action"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/StopAssetRequest"
+    },
+    {
+      "$ref": "#/$defs/StartAssetRequest"
+    },
+    {
+      "$ref": "#/$defs/SetSpeedRequest"
+    },
+    {
+      "$ref": "#/$defs/SetCoolantBoostRequest"
+    }
+  ]
+}

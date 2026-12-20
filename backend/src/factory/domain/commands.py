@@ -5,8 +5,9 @@ each one with a `CommandAck` in the following `ObservationFrame`.
 """
 
 from dataclasses import dataclass
+from enum import StrEnum
 
-from .enums import FailureMode
+from .enums import AckStatus, FailureMode
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +61,25 @@ class ReleaseEngineer:
 
     command_id: str
     work_order_id: str
+
+
+class CommandOrigin(StrEnum):
+    TWIN = "TWIN"
+    OPERATOR = "OPERATOR"
+    DEMO = "DEMO"  # fault injection: simulator-only, the twin is never told
+
+
+@dataclass(frozen=True, slots=True)
+class CommandRecord:
+    """A command that was decided on in this step, and what became of it."""
+
+    command_id: str
+    origin: CommandOrigin
+    action: str
+    asset_id: str | None
+    parameters: dict[str, str | float | None]
+    status: AckStatus
+    reason: str | None  # for a rejection, by the twin's interlocks or by the plant
 
 
 AssetCommand = SetSpeed | SetCoolantBoost | StopAsset | StartAsset

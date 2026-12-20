@@ -1,0 +1,213 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "GraphEdge": {
+      "properties": {
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "title": "Target",
+          "type": "string"
+        },
+        "type": {
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "type"
+      ],
+      "title": "GraphEdge",
+      "type": "object"
+    },
+    "GraphNode": {
+      "properties": {
+        "node_id": {
+          "description": "Label and key, for example Machine:CNC-01",
+          "title": "Node Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "caption": {
+          "title": "Caption",
+          "type": "string"
+        },
+        "properties": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Properties"
+        }
+      },
+      "required": [
+        "node_id",
+        "label",
+        "caption",
+        "properties"
+      ],
+      "title": "GraphNode",
+      "type": "object"
+    },
+    "ProjectionStatus": {
+      "description": "How far the knowledge graph follows the committed state.",
+      "properties": {
+        "available": {
+          "title": "Available",
+          "type": "boolean"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The active run",
+          "title": "Run Id"
+        },
+        "projected_sequence": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The graph is complete up to this step. Null: the run isn't in it yet",
+          "title": "Projected Sequence"
+        },
+        "lag_steps": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Latest committed step minus projected_sequence",
+          "title": "Lag Steps"
+        },
+        "lag_wall_s": {
+          "description": "Age of the oldest change not in the graph yet",
+          "title": "Lag Wall S",
+          "type": "number"
+        },
+        "pending_changes": {
+          "title": "Pending Changes",
+          "type": "integer"
+        },
+        "updated_at_utc": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When this was last checked",
+          "title": "Updated At Utc"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Error"
+        }
+      },
+      "required": [
+        "available",
+        "run_id",
+        "projected_sequence",
+        "lag_steps",
+        "lag_wall_s",
+        "pending_changes",
+        "updated_at_utc",
+        "error"
+      ],
+      "title": "ProjectionStatus",
+      "type": "object"
+    }
+  },
+  "description": "An asset's surroundings, as far as the projection had got.",
+  "properties": {
+    "asset_id": {
+      "title": "Asset Id",
+      "type": "string"
+    },
+    "run_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The run whose alerts, actions and orders are shown",
+      "title": "Run Id"
+    },
+    "projection": {
+      "$ref": "#/$defs/ProjectionStatus"
+    },
+    "nodes": {
+      "items": {
+        "$ref": "#/$defs/GraphNode"
+      },
+      "title": "Nodes",
+      "type": "array"
+    },
+    "edges": {
+      "items": {
+        "$ref": "#/$defs/GraphEdge"
+      },
+      "title": "Edges",
+      "type": "array"
+    }
+  },
+  "required": [
+    "asset_id",
+    "run_id",
+    "projection",
+    "nodes",
+    "edges"
+  ],
+  "title": "GraphNeighbourhood",
+  "type": "object"
+}

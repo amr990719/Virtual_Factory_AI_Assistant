@@ -9,46 +9,28 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 
+from factory.contract.build import describe
 from factory.domain.config import load_config
 from factory.domain.events import (
-    AlertCleared,
-    AlertRaised,
-    ControlDecision,
-    EpisodeClosed,
+    CommandRejected,
+    EpisodeOpened,
     FactoryEvent,
-    RestartEvaluated,
-    WorkOrderChanged,
+    HealthChanged,
+    MaintenanceProgress,
+    RuleEvaluated,
 )
 from factory.plant.truth import JsonlTruthLog
 from factory.runtime.pacing import PACES, PacedRunner
 from factory.runtime.session import OutcomeDigest, SimulationSession, StepRecord
 
+QUIET = (RuleEvaluated, HealthChanged, EpisodeOpened, CommandRejected, MaintenanceProgress)
 
-def describe(event: FactoryEvent) -> str | None:
+
+def timeline(event: FactoryEvent) -> str | None:
     """One line for the events that tell the story of a run, None for the rest."""
-    match event.payload:
-        case AlertRaised(alert):
-            expected = "" if alert.expected is None else f", expected {alert.expected:.1f}"
-            suspected = f", suspected {alert.suspected}" if alert.suspected else ""
-            text = (
-                f"{alert.severity} ({alert.basis.lower()}): {alert.message}: "
-                f"{alert.value:.1f} {alert.unit}, limit {alert.threshold:g}{expected}{suspected}"
-            )
-        case AlertCleared(rule_id=rule_id, reason=reason):
-            text = f"cleared {rule_id.split(':', 1)[1]}: {reason}"
-        case ControlDecision(action=action, value=value, reason=reason):
-            text = f"{action}{'' if value is None else f' {value:g}'}: {reason}"
-        case WorkOrderChanged(order, note):
-            who = f" {order.engineer_id}" if order.engineer_id else ""
-            text = f"{order.work_order_id} {order.status} ({order.priority}){who}: {note}"
-        case RestartEvaluated(allowed, checks):
-            failed = ", ".join(name for name, ok in checks.items() if not ok)
-            text = "restart allowed" if allowed else f"restart blocked: {failed}"
-        case EpisodeClosed(outcome=outcome):
-            text = f"episode closed: {outcome}"
-        case _:
-            return None
-    return f"{event.simulated_time:7.0f} s  {event.asset_id:9} {text}"
+    if isinstance(event.payload, QUIET):
+        return None
+    return f"{event.simulated_time:7.0f} s  {event.asset_id:9} {describe(event)}"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -91,7 +73,7 @@ def main(argv: list[str] | None = None) -> int:
         digest.add(record)
         last[:] = [record]
         for event in record.events:
-            if line := describe(event):
+            if line := timeline(event):
                 print(line)
         if steps is not None:
             steps.write(json.dumps(asdict(record)) + "\n")

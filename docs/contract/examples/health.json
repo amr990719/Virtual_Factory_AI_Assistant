@@ -1,0 +1,28 @@
+{
+  "status": "ok",
+  "simulation": {
+    "ok": true,
+    "state": "PAUSED",
+    "problem": null,
+    "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+    "sequence": 361,
+    "simulated_time_s": 361.0,
+    "last_commit_age_s": 0.171
+  },
+  "persistence": {
+    "ok": true,
+    "error": null
+  },
+  "graph": {
+    "available": true,
+    "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+    "projected_sequence": 361,
+    "lag_steps": 0,
+    "lag_wall_s": 0.0,
+    "pending_changes": 0,
+    "updated_at_utc": "2026-12-20T12:54:54.262+00:00",
+    "error": null
+  },
+  "ai_mode": "UNAVAILABLE",
+  "live_clients": 0
+}

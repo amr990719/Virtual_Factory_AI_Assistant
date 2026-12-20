@@ -1,0 +1,18 @@
+{
+  "state": "PAUSED",
+  "paused": true,
+  "pace": 10.0,
+  "problem": null,
+  "dropped_wall_s": 0.0,
+  "projection": {
+    "available": true,
+    "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+    "projected_sequence": 359,
+    "lag_steps": 1,
+    "lag_wall_s": 0.0,
+    "pending_changes": 0,
+    "updated_at_utc": "2026-12-20T12:54:54.032+00:00",
+    "error": null
+  },
+  "ai_mode": "UNAVAILABLE"
+}

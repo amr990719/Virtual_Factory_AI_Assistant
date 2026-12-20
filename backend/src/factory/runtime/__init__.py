@@ -1,1 +1,1 @@
-"""The single simulation owner: steps the plant, then the twin, and paces wall time."""
+"""The simulation owner, its sessions and their pacing."""

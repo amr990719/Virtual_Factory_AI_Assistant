@@ -4,13 +4,14 @@ import pytest
 
 from factory.domain.commands import (
     AssetCommand,
+    CommandOrigin,
     SetCoolantBoost,
     SetSpeed,
     StartAsset,
     StopAsset,
 )
-from factory.domain.config import FactoryConfig
-from factory.domain.enums import FailureMode, MaintenanceEventType, OperatingState
+from factory.domain.config import FactoryConfig, FaultInjection
+from factory.domain.enums import AckStatus, FailureMode, MaintenanceEventType, OperatingState
 from factory.domain.events import (
     AlertRaised,
     ControlDecision,
@@ -200,17 +201,19 @@ class TestOperator:
         assert story.reading(400, "CNC-01-TEMP") < 75
         story.session.submit(StartAsset("op-1", "CNC-01"))
         record = story.session.step()
-        (command,) = record.operator_commands
+        (command,) = record.commands
         assert (command.command_id, command.action) == ("op-1", "StartAsset")
-        assert "repair_complete" in (command.rejected or "")
+        assert (command.origin, command.status) == (CommandOrigin.OPERATOR, AckStatus.REJECTED)
+        assert "repair_complete" in (command.reason or "")
         assert record.frame.tags["CNC-01"].operating_state is OperatingState.MAINTENANCE
 
     def test_a_manually_stopped_asset_waits_for_the_operator(self, config: FactoryConfig) -> None:
         story = Story(config, "nominal_baseline").run(10)
         story.session.submit(StopAsset("op-1", "CNC-04"))
         story.run(11)
-        (command,) = story.records[-1].operator_commands
-        assert (command.action, command.asset_id, command.rejected) == ("StopAsset", "CNC-04", None)
+        (command,) = story.records[-1].commands
+        assert (command.action, command.asset_id) == ("StopAsset", "CNC-04")
+        assert (command.status, command.reason) == (AckStatus.APPLIED, None)
         story.run(300)
         assert story.records[-1].frame.tags["CNC-04"].operating_state is OperatingState.STOPPED
         story.session.submit(StartAsset("op-2", "CNC-04"))
@@ -289,6 +292,40 @@ class TestOperator:
         story = Story(config, "cooling_failure").run(200)
         story.session.submit(command)
         record = story.session.step()
-        assert record.operator_commands[0].rejected
+        assert record.commands[0].status is AckStatus.REJECTED
         tags = record.frame.tags["CNC-01"]
         assert (tags.speed_setpoint_ratio, tags.coolant_boost) == (0.7, 1.2)
+
+
+def test_a_step_records_every_command_and_what_became_of_it(config: FactoryConfig) -> None:
+    story = Story(config, "nominal_baseline").run(5)
+    fault = FaultInjection(at_s=0, failure_mode=FailureMode.COOLING_FAILURE, asset_id="CNC-01")
+    story.session.submit_fault("demo-1", fault)
+    story.session.submit(SetSpeed("op-1", "CNC-02", 99.0))
+    assert [c.command_id for c in story.session.queued_commands] == ["op-1", "demo-1"]
+    story.run(6)
+    by_id = {c.command_id: c for c in story.records[-1].commands}
+    assert by_id["demo-1"].origin is CommandOrigin.DEMO
+    assert by_id["demo-1"].parameters["failure_mode"] == "COOLING_FAILURE"
+    assert by_id["op-1"].status is AckStatus.REJECTED
+    assert by_id["op-1"].parameters == {"speed_ratio": 99.0}
+    assert not story.session.queued_commands
+    story.run(300)
+    sent = [c for r in story.records for c in r.commands if c.origin is CommandOrigin.TWIN]
+    assert {"SetSpeed", "SetCoolantBoost", "StopAsset", "DispatchEngineer"} <= {
+        c.action for c in sent
+    }
+
+
+def test_a_fault_that_makes_no_sense_is_refused(config: FactoryConfig) -> None:
+    session = Story(config, "nominal_baseline").session
+    fault = FaultInjection(at_s=0, failure_mode=FailureMode.CONVEYOR_JAM, asset_id="CNC-01")
+    with pytest.raises(ValueError, match="CNC-01"):
+        session.submit_fault("demo-1", fault)
+
+
+def test_a_planned_stop_names_the_alert_behind_it(config: FactoryConfig) -> None:
+    story = Story(config, "bearing_wear").run(400)
+    (stop,) = [d for _, _, d in story.of(ControlDecision) if d.action == "StopAsset"]
+    (alert,) = [p.alert for _, _, p in story.of(AlertRaised)]
+    assert stop.alert_id == alert.alert_id

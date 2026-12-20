@@ -1,0 +1,1189 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Alert": {
+      "properties": {
+        "alert_id": {
+          "title": "Alert Id",
+          "type": "string"
+        },
+        "episode_id": {
+          "title": "Episode Id",
+          "type": "string"
+        },
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/AlertKind"
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "basis": {
+          "$ref": "#/$defs/Basis",
+          "description": "OBSERVED by a sensor, or INFERRED by the twin's model"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "raised_at_s": {
+          "title": "Raised At S",
+          "type": "number"
+        },
+        "sensor_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Sensor Ids",
+          "type": "array"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        },
+        "threshold": {
+          "title": "Threshold",
+          "type": "number"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        },
+        "expected": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Expected"
+        },
+        "suspected_cause": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FailureMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A suspicion, never a finding"
+        }
+      },
+      "required": [
+        "alert_id",
+        "episode_id",
+        "asset_id",
+        "rule_id",
+        "kind",
+        "severity",
+        "basis",
+        "message",
+        "raised_at_s",
+        "sensor_ids",
+        "value",
+        "threshold",
+        "unit",
+        "expected",
+        "suspected_cause"
+      ],
+      "title": "Alert",
+      "type": "object"
+    },
+    "AlertKind": {
+      "enum": [
+        "RESIDUAL",
+        "LIMIT",
+        "JAM",
+        "SIGNAL_LOSS"
+      ],
+      "title": "AlertKind",
+      "type": "string"
+    },
+    "AssetType": {
+      "enum": [
+        "CNC",
+        "ROBOT",
+        "CONVEYOR"
+      ],
+      "title": "AssetType",
+      "type": "string"
+    },
+    "Basis": {
+      "enum": [
+        "OBSERVED",
+        "INFERRED"
+      ],
+      "title": "Basis",
+      "type": "string"
+    },
+    "Buffer": {
+      "properties": {
+        "buffer_id": {
+          "title": "Buffer Id",
+          "type": "string"
+        },
+        "count": {
+          "title": "Count",
+          "type": "integer"
+        },
+        "capacity": {
+          "title": "Capacity",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "buffer_id",
+        "count",
+        "capacity"
+      ],
+      "title": "Buffer",
+      "type": "object"
+    },
+    "EngineerPhase": {
+      "enum": [
+        "HOME",
+        "WALKING_TO_ASSET",
+        "INSPECTING",
+        "AWAITING_DECISION",
+        "REPAIRING",
+        "RETURNING"
+      ],
+      "title": "EngineerPhase",
+      "type": "string"
+    },
+    "EngineerState": {
+      "properties": {
+        "engineer_id": {
+          "title": "Engineer Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "phase": {
+          "$ref": "#/$defs/EngineerPhase"
+        },
+        "x_m": {
+          "title": "X M",
+          "type": "number"
+        },
+        "y_m": {
+          "title": "Y M",
+          "type": "number"
+        },
+        "work_order_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Work Order Id"
+        },
+        "asset_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Asset Id"
+        },
+        "phase_started_at_s": {
+          "title": "Phase Started At S",
+          "type": "number"
+        },
+        "phase_ends_at_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null when it isn't known in advance",
+          "title": "Phase Ends At S"
+        }
+      },
+      "required": [
+        "engineer_id",
+        "name",
+        "phase",
+        "x_m",
+        "y_m",
+        "work_order_id",
+        "asset_id",
+        "phase_started_at_s",
+        "phase_ends_at_s"
+      ],
+      "title": "EngineerState",
+      "type": "object"
+    },
+    "Event": {
+      "properties": {
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "sequence": {
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "index": {
+          "description": "Position within the step",
+          "title": "Index",
+          "type": "integer"
+        },
+        "simulated_time_s": {
+          "title": "Simulated Time S",
+          "type": "number"
+        },
+        "recorded_at_utc": {
+          "title": "Recorded At Utc",
+          "type": "string"
+        },
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "event_type": {
+          "title": "Event Type",
+          "type": "string"
+        },
+        "correlation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The fault episode",
+          "title": "Correlation Id"
+        },
+        "summary": {
+          "description": "One line for a timeline",
+          "title": "Summary",
+          "type": "string"
+        },
+        "payload": {
+          "additionalProperties": true,
+          "description": "Depends on event_type",
+          "title": "Payload",
+          "type": "object"
+        }
+      },
+      "required": [
+        "event_id",
+        "run_id",
+        "sequence",
+        "index",
+        "simulated_time_s",
+        "recorded_at_utc",
+        "asset_id",
+        "event_type",
+        "correlation_id",
+        "summary",
+        "payload"
+      ],
+      "title": "Event",
+      "type": "object"
+    },
+    "FailureMode": {
+      "enum": [
+        "COOLING_DEGRADED",
+        "COOLING_FAILURE",
+        "BEARING_WEAR",
+        "CONVEYOR_JAM",
+        "SENSOR_DROPOUT"
+      ],
+      "title": "FailureMode",
+      "type": "string"
+    },
+    "Health": {
+      "enum": [
+        "NORMAL",
+        "ADVISORY",
+        "WARNING",
+        "CRITICAL",
+        "UNKNOWN"
+      ],
+      "title": "Health",
+      "type": "string"
+    },
+    "Machine": {
+      "description": "Controller-side values, not installed sensors. Conveyors count as machines.",
+      "properties": {
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/AssetType"
+        },
+        "operating_state": {
+          "$ref": "#/$defs/OperatingState"
+        },
+        "health": {
+          "$ref": "#/$defs/Health"
+        },
+        "episode_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The open fault episode",
+          "title": "Episode Id"
+        },
+        "alert_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Alert Ids",
+          "type": "array"
+        },
+        "derated": {
+          "title": "Derated",
+          "type": "boolean"
+        },
+        "stopped_by_twin": {
+          "title": "Stopped By Twin",
+          "type": "boolean"
+        },
+        "failed_restart_checks": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What still prevents a restart; null unless the twin has stopped the machine",
+          "title": "Failed Restart Checks"
+        },
+        "speed_setpoint_ratio": {
+          "title": "Speed Setpoint Ratio",
+          "type": "number"
+        },
+        "speed_actual_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null for conveyors: see the speed sensor",
+          "title": "Speed Actual Ratio"
+        },
+        "load": {
+          "title": "Load",
+          "type": "number"
+        },
+        "power_w": {
+          "title": "Power W",
+          "type": "number"
+        },
+        "coolant_boost": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Multiplier on coolant flow; CNC only",
+          "title": "Coolant Boost"
+        },
+        "cycle_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cycle Id"
+        },
+        "phase": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A phase name from the layout",
+          "title": "Phase"
+        },
+        "phase_started_at_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Phase Started At S"
+        },
+        "phase_progress": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "0 to 1, authoritative for animation",
+          "title": "Phase Progress"
+        },
+        "part_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The workpiece inside a CNC or robot station",
+          "title": "Part Id"
+        },
+        "parts_completed": {
+          "title": "Parts Completed",
+          "type": "integer"
+        },
+        "downtime_s": {
+          "title": "Downtime S",
+          "type": "number"
+        },
+        "energy_kwh": {
+          "title": "Energy Kwh",
+          "type": "number"
+        }
+      },
+      "required": [
+        "asset_id",
+        "type",
+        "operating_state",
+        "health",
+        "episode_id",
+        "alert_ids",
+        "derated",
+        "stopped_by_twin",
+        "failed_restart_checks",
+        "speed_setpoint_ratio",
+        "speed_actual_ratio",
+        "load",
+        "power_w",
+        "coolant_boost",
+        "cycle_id",
+        "phase",
+        "phase_started_at_s",
+        "phase_progress",
+        "part_id",
+        "parts_completed",
+        "downtime_s",
+        "energy_kwh"
+      ],
+      "title": "Machine",
+      "type": "object"
+    },
+    "OperatingState": {
+      "enum": [
+        "IDLE",
+        "RUNNING",
+        "BLOCKED",
+        "STARVED",
+        "STOPPED",
+        "MAINTENANCE"
+      ],
+      "title": "OperatingState",
+      "type": "string"
+    },
+    "PartStage": {
+      "enum": [
+        "RAW_BUFFER",
+        "MACHINING",
+        "CNC_OUTPUT",
+        "TRANSFER",
+        "ASSEMBLY_BUFFER",
+        "ASSEMBLY",
+        "ROBOT_OUTPUT",
+        "OUTBOUND",
+        "FINISHED",
+        "SCRAPPED"
+      ],
+      "title": "PartStage",
+      "type": "string"
+    },
+    "Priority": {
+      "enum": [
+        "LOW",
+        "NORMAL",
+        "HIGH",
+        "URGENT"
+      ],
+      "title": "Priority",
+      "type": "string"
+    },
+    "Production": {
+      "properties": {
+        "parts_created": {
+          "title": "Parts Created",
+          "type": "integer"
+        },
+        "parts_finished": {
+          "title": "Parts Finished",
+          "type": "integer"
+        },
+        "parts_scrapped": {
+          "title": "Parts Scrapped",
+          "type": "integer"
+        },
+        "work_in_progress": {
+          "title": "Work In Progress",
+          "type": "integer"
+        },
+        "throughput_per_hour": {
+          "description": "Finished parts per simulated hour so far",
+          "title": "Throughput Per Hour",
+          "type": "number"
+        },
+        "energy_kwh": {
+          "title": "Energy Kwh",
+          "type": "number"
+        }
+      },
+      "required": [
+        "parts_created",
+        "parts_finished",
+        "parts_scrapped",
+        "work_in_progress",
+        "throughput_per_hour",
+        "energy_kwh"
+      ],
+      "title": "Production",
+      "type": "object"
+    },
+    "ProjectionStatus": {
+      "description": "How far the knowledge graph follows the committed state.",
+      "properties": {
+        "available": {
+          "title": "Available",
+          "type": "boolean"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The active run",
+          "title": "Run Id"
+        },
+        "projected_sequence": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The graph is complete up to this step. Null: the run isn't in it yet",
+          "title": "Projected Sequence"
+        },
+        "lag_steps": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Latest committed step minus projected_sequence",
+          "title": "Lag Steps"
+        },
+        "lag_wall_s": {
+          "description": "Age of the oldest change not in the graph yet",
+          "title": "Lag Wall S",
+          "type": "number"
+        },
+        "pending_changes": {
+          "title": "Pending Changes",
+          "type": "integer"
+        },
+        "updated_at_utc": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When this was last checked",
+          "title": "Updated At Utc"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Error"
+        }
+      },
+      "required": [
+        "available",
+        "run_id",
+        "projected_sequence",
+        "lag_steps",
+        "lag_wall_s",
+        "pending_changes",
+        "updated_at_utc",
+        "error"
+      ],
+      "title": "ProjectionStatus",
+      "type": "object"
+    },
+    "Quality": {
+      "enum": [
+        "GOOD",
+        "MISSING",
+        "STALE"
+      ],
+      "title": "Quality",
+      "type": "string"
+    },
+    "RunInfoModel": {
+      "properties": {
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "scenario_id": {
+          "title": "Scenario Id",
+          "type": "string"
+        },
+        "scenario_title": {
+          "title": "Scenario Title",
+          "type": "string"
+        },
+        "seed": {
+          "title": "Seed",
+          "type": "integer"
+        },
+        "config_version": {
+          "title": "Config Version",
+          "type": "string"
+        },
+        "started_at_utc": {
+          "title": "Started At Utc",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "scenario_id",
+        "scenario_title",
+        "seed",
+        "config_version",
+        "started_at_utc"
+      ],
+      "title": "RunInfoModel",
+      "type": "object"
+    },
+    "RuntimeStatus": {
+      "properties": {
+        "state": {
+          "description": "Simulated time advances only in RUNNING",
+          "enum": [
+            "STARTING",
+            "RUNNING",
+            "PAUSED",
+            "WAITING_FOR_STORAGE",
+            "HALTED",
+            "STOPPED"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "paused": {
+          "title": "Paused",
+          "type": "boolean"
+        },
+        "pace": {
+          "description": "Simulated seconds per wall-clock second",
+          "title": "Pace",
+          "type": "number"
+        },
+        "problem": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the simulation waits or has halted",
+          "title": "Problem"
+        },
+        "dropped_wall_s": {
+          "description": "Wall-clock time lost because the host fell behind",
+          "title": "Dropped Wall S",
+          "type": "number"
+        },
+        "projection": {
+          "$ref": "#/$defs/ProjectionStatus"
+        },
+        "ai_mode": {
+          "enum": [
+            "UNAVAILABLE",
+            "DEMO",
+            "LLM"
+          ],
+          "title": "Ai Mode",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "paused",
+        "pace",
+        "problem",
+        "dropped_wall_s",
+        "projection",
+        "ai_mode"
+      ],
+      "title": "RuntimeStatus",
+      "type": "object"
+    },
+    "Sensor": {
+      "properties": {
+        "sensor_id": {
+          "title": "Sensor Id",
+          "type": "string"
+        },
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/SensorKind"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null when no sample arrived",
+          "title": "Value"
+        },
+        "quality": {
+          "$ref": "#/$defs/Quality"
+        },
+        "sampled_at_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sampled At S"
+        },
+        "expected": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The twin's model of a healthy machine (inferred)",
+          "title": "Expected"
+        }
+      },
+      "required": [
+        "sensor_id",
+        "asset_id",
+        "kind",
+        "unit",
+        "value",
+        "quality",
+        "sampled_at_s",
+        "expected"
+      ],
+      "title": "Sensor",
+      "type": "object"
+    },
+    "SensorKind": {
+      "enum": [
+        "temperature",
+        "vibration",
+        "motor_current",
+        "belt_speed"
+      ],
+      "title": "SensorKind",
+      "type": "string"
+    },
+    "Severity": {
+      "enum": [
+        "ADVISORY",
+        "WARNING",
+        "CRITICAL"
+      ],
+      "title": "Severity",
+      "type": "string"
+    },
+    "Snapshot": {
+      "description": "Everything about the factory after one committed step.",
+      "properties": {
+        "run": {
+          "$ref": "#/$defs/RunInfoModel"
+        },
+        "sequence": {
+          "description": "Steps since the start of the run; the first step is 1",
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "simulated_time_s": {
+          "title": "Simulated Time S",
+          "type": "number"
+        },
+        "recorded_at_utc": {
+          "title": "Recorded At Utc",
+          "type": "string"
+        },
+        "machines": {
+          "items": {
+            "$ref": "#/$defs/Machine"
+          },
+          "title": "Machines",
+          "type": "array"
+        },
+        "sensors": {
+          "items": {
+            "$ref": "#/$defs/Sensor"
+          },
+          "title": "Sensors",
+          "type": "array"
+        },
+        "alerts": {
+          "items": {
+            "$ref": "#/$defs/Alert"
+          },
+          "title": "Alerts",
+          "type": "array"
+        },
+        "work_orders": {
+          "description": "Open ones",
+          "items": {
+            "$ref": "#/$defs/WorkOrder"
+          },
+          "title": "Work Orders",
+          "type": "array"
+        },
+        "engineers": {
+          "items": {
+            "$ref": "#/$defs/EngineerState"
+          },
+          "title": "Engineers",
+          "type": "array"
+        },
+        "workpieces": {
+          "items": {
+            "$ref": "#/$defs/Workpiece"
+          },
+          "title": "Workpieces",
+          "type": "array"
+        },
+        "buffers": {
+          "items": {
+            "$ref": "#/$defs/Buffer"
+          },
+          "title": "Buffers",
+          "type": "array"
+        },
+        "production": {
+          "$ref": "#/$defs/Production"
+        }
+      },
+      "required": [
+        "run",
+        "sequence",
+        "simulated_time_s",
+        "recorded_at_utc",
+        "machines",
+        "sensors",
+        "alerts",
+        "work_orders",
+        "engineers",
+        "workpieces",
+        "buffers",
+        "production"
+      ],
+      "title": "Snapshot",
+      "type": "object"
+    },
+    "WorkOrder": {
+      "properties": {
+        "work_order_id": {
+          "title": "Work Order Id",
+          "type": "string"
+        },
+        "episode_id": {
+          "title": "Episode Id",
+          "type": "string"
+        },
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "priority": {
+          "$ref": "#/$defs/Priority"
+        },
+        "status": {
+          "$ref": "#/$defs/WorkOrderStatus"
+        },
+        "required_skill": {
+          "title": "Required Skill",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "suspected_cause": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FailureMode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "confirmed_causes": {
+          "description": "Found by an inspection",
+          "items": {
+            "$ref": "#/$defs/FailureMode"
+          },
+          "title": "Confirmed Causes",
+          "type": "array"
+        },
+        "repaired_causes": {
+          "items": {
+            "$ref": "#/$defs/FailureMode"
+          },
+          "title": "Repaired Causes",
+          "type": "array"
+        },
+        "engineer_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Engineer Id"
+        },
+        "created_at_s": {
+          "title": "Created At S",
+          "type": "number"
+        },
+        "updated_at_s": {
+          "title": "Updated At S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "work_order_id",
+        "episode_id",
+        "asset_id",
+        "priority",
+        "status",
+        "required_skill",
+        "reason",
+        "suspected_cause",
+        "confirmed_causes",
+        "repaired_causes",
+        "engineer_id",
+        "created_at_s",
+        "updated_at_s"
+      ],
+      "title": "WorkOrder",
+      "type": "object"
+    },
+    "WorkOrderStatus": {
+      "enum": [
+        "QUEUED",
+        "ASSIGNED",
+        "INSPECTING",
+        "REPAIRING",
+        "COMPLETED",
+        "NO_FAULT_FOUND"
+      ],
+      "title": "WorkOrderStatus",
+      "type": "string"
+    },
+    "Workpiece": {
+      "properties": {
+        "part_id": {
+          "title": "Part Id",
+          "type": "string"
+        },
+        "stage": {
+          "$ref": "#/$defs/PartStage"
+        },
+        "owner_id": {
+          "description": "The buffer, machine or conveyor that holds the part",
+          "title": "Owner Id",
+          "type": "string"
+        },
+        "slot": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Index in a buffer, 0 leaves first",
+          "title": "Slot"
+        },
+        "position_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Distance from the start of the conveyor",
+          "title": "Position M"
+        },
+        "progress": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "position_m as a share of the conveyor's length",
+          "title": "Progress"
+        }
+      },
+      "required": [
+        "part_id",
+        "stage",
+        "owner_id",
+        "slot",
+        "position_m",
+        "progress"
+      ],
+      "title": "Workpiece",
+      "type": "object"
+    }
+  },
+  "description": "`snapshot`: replace everything you have. `update`: the next step of the same run.",
+  "properties": {
+    "schema_version": {
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "type": {
+      "enum": [
+        "snapshot",
+        "update"
+      ],
+      "title": "Type",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/RuntimeStatus"
+    },
+    "snapshot": {
+      "$ref": "#/$defs/Snapshot"
+    },
+    "events": {
+      "description": "update: the events of this step. snapshot: the run's latest events",
+      "items": {
+        "$ref": "#/$defs/Event"
+      },
+      "title": "Events",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "type",
+    "status",
+    "snapshot",
+    "events"
+  ],
+  "title": "StateMessage",
+  "type": "object"
+}

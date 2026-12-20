@@ -38,6 +38,7 @@ from factory.domain.events import (
     FactoryEvent,
     Health,
     HealthChanged,
+    MaintenanceProgress,
     Payload,
     Priority,
     RestartEvaluated,
@@ -54,6 +55,7 @@ from .maintenance import MaintenancePlanner, WorkOrder
 from .monitor import AssetMonitor, Transition
 from .rules import Rule
 
+SEVERITY = {Severity.ADVISORY: 0, Severity.WARNING: 1, Severity.CRITICAL: 2}
 AT_MACHINE = (EngineerPhase.INSPECTING, EngineerPhase.AWAITING_DECISION, EngineerPhase.REPAIRING)
 
 
@@ -69,6 +71,7 @@ class Episode:
     episode_id: str
     order: WorkOrder | None = None
     tripped: bool = False
+    alert: AlertView | None = None  # the latest one of the highest severity
 
 
 @dataclass(slots=True)
@@ -316,6 +319,8 @@ class DigitalTwin:
             suspected=monitor.suspected(rule),
         )
         self.alerts[spec.rule_id] = alert
+        if episode.alert is None or SEVERITY[alert.severity] >= SEVERITY[episode.alert.severity]:
+            episode.alert = alert
         self._emit(monitor.asset.id, AlertRaised(alert))
         return alert
 
@@ -398,6 +403,13 @@ class DigitalTwin:
         order = self.planner.orders.get(event.work_order_id)
         if order is None:
             return
+        self._emit(
+            order.asset_id,
+            MaintenanceProgress(
+                event.event_type, order.work_order_id, event.engineer_id, event.failure_modes
+            ),
+            order.episode_id,
+        )
         planner, now = self.planner, self._now
         match event.event_type:
             case MaintenanceEventType.ENGINEER_DISPATCHED:
@@ -424,7 +436,9 @@ class DigitalTwin:
             return
         found = ", ".join(event.failure_modes)
         self.planner.set_status(order, order.status, f"inspection confirmed {found}", self._now)
-        self._stop(self.monitors[order.asset_id], f"planned stop to repair {cause}")
+        episode = self.controls[order.asset_id].episode
+        alert = episode.alert if episode else None
+        self._stop(self.monitors[order.asset_id], f"planned stop to repair {cause}", alert)
         self._send(AuthorizeRepair(self._command_id(), order.work_order_id, cause))
 
     # --- Every step ---

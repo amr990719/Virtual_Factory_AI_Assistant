@@ -1,0 +1,5 @@
+{
+  "action": "SetSpeed",
+  "asset_id": "CNC-02",
+  "speed_ratio": 0.8
+}

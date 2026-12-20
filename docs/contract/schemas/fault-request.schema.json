@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "FailureMode": {
+      "enum": [
+        "COOLING_DEGRADED",
+        "COOLING_FAILURE",
+        "BEARING_WEAR",
+        "CONVEYOR_JAM",
+        "SENSOR_DROPOUT"
+      ],
+      "title": "FailureMode",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Break something in the simulated factory. The twin isn't told.",
+  "properties": {
+    "failure_mode": {
+      "$ref": "#/$defs/FailureMode"
+    },
+    "asset_id": {
+      "examples": [
+        "CNC-01"
+      ],
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "title": "Asset Id",
+      "type": "string"
+    },
+    "sensor_id": {
+      "anyOf": [
+        {
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "SENSOR_DROPOUT only",
+      "title": "Sensor Id"
+    },
+    "run_id": {
+      "anyOf": [
+        {
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Refuse the request unless this run is the active one",
+      "title": "Run Id"
+    }
+  },
+  "required": [
+    "failure_mode",
+    "asset_id"
+  ],
+  "title": "FaultRequest",
+  "type": "object"
+}

@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "HistoryPoint": {
+      "description": "One sample, or a bucket of them. Missing samples are left out of the statistics.",
+      "properties": {
+        "from_s": {
+          "title": "From S",
+          "type": "number"
+        },
+        "to_s": {
+          "title": "To S",
+          "type": "number"
+        },
+        "samples": {
+          "title": "Samples",
+          "type": "integer"
+        },
+        "mean": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mean"
+        },
+        "minimum": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Minimum"
+        },
+        "maximum": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Maximum"
+        },
+        "expected_mean": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Expected Mean"
+        }
+      },
+      "required": [
+        "from_s",
+        "to_s",
+        "samples",
+        "mean",
+        "minimum",
+        "maximum",
+        "expected_mean"
+      ],
+      "title": "HistoryPoint",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "sensor_id": {
+      "title": "Sensor Id",
+      "type": "string"
+    },
+    "unit": {
+      "title": "Unit",
+      "type": "string"
+    },
+    "bucket_steps": {
+      "description": "1: every point is a single sample",
+      "title": "Bucket Steps",
+      "type": "integer"
+    },
+    "as_of_sequence": {
+      "title": "As Of Sequence",
+      "type": "integer"
+    },
+    "points": {
+      "items": {
+        "$ref": "#/$defs/HistoryPoint"
+      },
+      "title": "Points",
+      "type": "array"
+    }
+  },
+  "required": [
+    "run_id",
+    "sensor_id",
+    "unit",
+    "bucket_steps",
+    "as_of_sequence",
+    "points"
+  ],
+  "title": "ReadingHistory",
+  "type": "object"
+}

@@ -1,0 +1,135 @@
+{
+  "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+  "as_of_sequence": 361,
+  "events": [
+    {
+      "event_id": "b78bb155-c75a-5ba4-9990-532e100121f5",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 355,
+      "index": 2,
+      "simulated_time_s": 355.0,
+      "recorded_at_utc": "2026-12-20T12:54:53.601+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "RestartEvaluated",
+      "correlation_id": "EP-0001",
+      "summary": "restart blocked: repair_complete, cooled_down, no_active_warning, engineer_clear, not_locked_out",
+      "payload": {
+        "checks": {
+          "cooled_down": false,
+          "engineer_clear": false,
+          "no_manual_stop": true,
+          "not_locked_out": false,
+          "readings_valid": true,
+          "repair_complete": false,
+          "no_active_warning": false
+        },
+        "allowed": false
+      }
+    },
+    {
+      "event_id": "715d686f-6861-571c-8855-0491628bffb1",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 355,
+      "index": 1,
+      "simulated_time_s": 355.0,
+      "recorded_at_utc": "2026-12-20T12:54:53.601+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "WorkOrderChanged",
+      "correlation_id": "EP-0001",
+      "summary": "WO-0001 REPAIRING (URGENT) ENG-AHMED: repair started",
+      "payload": {
+        "note": "repair started",
+        "work_order": {
+          "reason": "Temperature above the critical limit",
+          "status": "REPAIRING",
+          "asset_id": "CNC-01",
+          "priority": "URGENT",
+          "suspected": "COOLING_FAILURE",
+          "created_at": 310.0,
+          "episode_id": "EP-0001",
+          "updated_at": 355.0,
+          "engineer_id": "ENG-AHMED",
+          "work_order_id": "WO-0001",
+          "required_skill": "cooling",
+          "repaired_causes": [],
+          "confirmed_causes": [
+            "COOLING_FAILURE"
+          ]
+        }
+      }
+    },
+    {
+      "event_id": "d0d50fef-4b4b-5213-9343-1fbd05abc147",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 355,
+      "index": 0,
+      "simulated_time_s": 355.0,
+      "recorded_at_utc": "2026-12-20T12:54:53.601+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "MaintenanceProgress",
+      "correlation_id": "EP-0001",
+      "summary": "WO-0001 ENG-AHMED: repair started: COOLING_FAILURE",
+      "payload": {
+        "progress": "REPAIR_STARTED",
+        "engineer_id": "ENG-AHMED",
+        "failure_modes": [
+          "COOLING_FAILURE"
+        ],
+        "work_order_id": "WO-0001"
+      }
+    },
+    {
+      "event_id": "20c6e782-54c2-5ae7-8255-a5f3a6c08f48",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 354,
+      "index": 1,
+      "simulated_time_s": 354.0,
+      "recorded_at_utc": "2026-12-20T12:54:53.506+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "WorkOrderChanged",
+      "correlation_id": "EP-0001",
+      "summary": "WO-0001 INSPECTING (URGENT) ENG-AHMED: inspection confirmed COOLING_FAILURE",
+      "payload": {
+        "note": "inspection confirmed COOLING_FAILURE",
+        "work_order": {
+          "reason": "Temperature above the critical limit",
+          "status": "INSPECTING",
+          "asset_id": "CNC-01",
+          "priority": "URGENT",
+          "suspected": "COOLING_FAILURE",
+          "created_at": 310.0,
+          "episode_id": "EP-0001",
+          "updated_at": 354.0,
+          "engineer_id": "ENG-AHMED",
+          "work_order_id": "WO-0001",
+          "required_skill": "cooling",
+          "repaired_causes": [],
+          "confirmed_causes": [
+            "COOLING_FAILURE"
+          ]
+        }
+      }
+    },
+    {
+      "event_id": "8e63c28a-462c-5a83-b604-5a76fd43b456",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 354,
+      "index": 0,
+      "simulated_time_s": 354.0,
+      "recorded_at_utc": "2026-12-20T12:54:53.506+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "MaintenanceProgress",
+      "correlation_id": "EP-0001",
+      "summary": "WO-0001 ENG-AHMED: inspection finding: COOLING_FAILURE",
+      "payload": {
+        "progress": "INSPECTION_FINDING",
+        "engineer_id": "ENG-AHMED",
+        "failure_modes": [
+          "COOLING_FAILURE"
+        ],
+        "work_order_id": "WO-0001"
+      }
+    }
+  ],
+  "more": true
+}

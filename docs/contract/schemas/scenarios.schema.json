@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ScenarioInfo": {
+      "properties": {
+        "scenario_id": {
+          "title": "Scenario Id",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "seed": {
+          "title": "Seed",
+          "type": "integer"
+        },
+        "duration_s": {
+          "description": "How long its story takes; runs continue afterwards",
+          "title": "Duration S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "scenario_id",
+        "title",
+        "description",
+        "seed",
+        "duration_s"
+      ],
+      "title": "ScenarioInfo",
+      "type": "object"
+    }
+  },
+  "items": {
+    "$ref": "#/$defs/ScenarioInfo"
+  },
+  "type": "array"
+}

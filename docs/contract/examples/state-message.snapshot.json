@@ -1,0 +1,1433 @@
+{
+  "schema_version": "1.0",
+  "type": "snapshot",
+  "status": {
+    "state": "PAUSED",
+    "paused": true,
+    "pace": 10.0,
+    "problem": null,
+    "dropped_wall_s": 0.0,
+    "projection": {
+      "available": true,
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "projected_sequence": 359,
+      "lag_steps": 1,
+      "lag_wall_s": 0.0,
+      "pending_changes": 0,
+      "updated_at_utc": "2026-12-20T12:54:54.032+00:00",
+      "error": null
+    },
+    "ai_mode": "UNAVAILABLE"
+  },
+  "snapshot": {
+    "run": {
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "scenario_id": "cooling_failure",
+      "scenario_title": "Cooling failure",
+      "seed": 1001,
+      "config_version": "4045435c2ba0",
+      "started_at_utc": "2026-12-20T12:54:18.066+00:00"
+    },
+    "sequence": 360,
+    "simulated_time_s": 360.0,
+    "recorded_at_utc": "2026-12-20T12:54:54.120+00:00",
+    "machines": [
+      {
+        "asset_id": "CNC-01",
+        "type": "CNC",
+        "operating_state": "MAINTENANCE",
+        "health": "CRITICAL",
+        "episode_id": "EP-0001",
+        "alert_ids": [
+          "AL-0001",
+          "AL-0002",
+          "AL-0003"
+        ],
+        "derated": true,
+        "stopped_by_twin": true,
+        "failed_restart_checks": [
+          "repair_complete",
+          "cooled_down",
+          "no_active_warning",
+          "engineer_clear",
+          "not_locked_out"
+        ],
+        "speed_setpoint_ratio": 0.7,
+        "speed_actual_ratio": 2.3367664567555044e-15,
+        "load": 0.0,
+        "power_w": 0.0,
+        "coolant_boost": 1.2,
+        "cycle_id": "CNC-01-C00007",
+        "phase": "FINISH",
+        "phase_started_at_s": 307.0,
+        "phase_progress": 0.18990541916303727,
+        "part_id": "P-000035",
+        "parts_completed": 6,
+        "downtime_s": 50.0,
+        "energy_kwh": 0.3172675568255723
+      },
+      {
+        "asset_id": "CNC-02",
+        "type": "CNC",
+        "operating_state": "RUNNING",
+        "health": "NORMAL",
+        "episode_id": null,
+        "alert_ids": [],
+        "derated": false,
+        "stopped_by_twin": false,
+        "failed_restart_checks": null,
+        "speed_setpoint_ratio": 1.0,
+        "speed_actual_ratio": 1.0,
+        "load": 0.9940607738424212,
+        "power_w": 4179.806631064232,
+        "coolant_boost": 1.0,
+        "cycle_id": "CNC-02-C00009",
+        "phase": "UNLOAD",
+        "phase_started_at_s": 360.0,
+        "phase_progress": 0.21689940428189725,
+        "part_id": "P-000043",
+        "parts_completed": 8,
+        "downtime_s": 0.0,
+        "energy_kwh": 0.4198213814861586
+      },
+      {
+        "asset_id": "CNC-03",
+        "type": "CNC",
+        "operating_state": "RUNNING",
+        "health": "NORMAL",
+        "episode_id": null,
+        "alert_ids": [],
+        "derated": false,
+        "stopped_by_twin": false,
+        "failed_restart_checks": null,
+        "speed_setpoint_ratio": 1.0,
+        "speed_actual_ratio": 1.0,
+        "load": 0.5940905926932778,
+        "power_w": 2819.9080151571443,
+        "coolant_boost": 1.0,
+        "cycle_id": "CNC-03-C00010",
+        "phase": "LOAD",
+        "phase_started_at_s": 359.0,
+        "phase_progress": 0.44319122069137273,
+        "part_id": "P-000046",
+        "parts_completed": 9,
+        "downtime_s": 0.0,
+        "energy_kwh": 0.41979827400912584
+      },
+      {
+        "asset_id": "CNC-04",
+        "type": "CNC",
+        "operating_state": "RUNNING",
+        "health": "NORMAL",
+        "episode_id": null,
+        "alert_ids": [],
+        "derated": false,
+        "stopped_by_twin": false,
+        "failed_restart_checks": null,
+        "speed_setpoint_ratio": 1.0,
+        "speed_actual_ratio": 1.0,
+        "load": 1.1156170466374835,
+        "power_w": 4593.097958567444,
+        "coolant_boost": 1.0,
+        "cycle_id": "CNC-04-C00010",
+        "phase": "ROUGH",
+        "phase_started_at_s": 359.0,
+        "phase_progress": 0.061371238044156784,
+        "part_id": "P-000044",
+        "parts_completed": 9,
+        "downtime_s": 0.0,
+        "energy_kwh": 0.4182321171014357
+      },
+      {
+        "asset_id": "CNC-05",
+        "type": "CNC",
+        "operating_state": "RUNNING",
+        "health": "NORMAL",
+        "episode_id": null,
+        "alert_ids": [],
+        "derated": false,
+        "stopped_by_twin": false,
+        "failed_restart_checks": null,
+        "speed_setpoint_ratio": 1.0,
+        "speed_actual_ratio": 1.0,
+        "load": 0.6091527380963545,
+        "power_w": 2871.1193095276053,
+        "coolant_boost": 1.0,
+        "cycle_id": "CNC-05-C00010",
+        "phase": "LOAD",
+        "phase_started_at_s": 359.0,
+        "phase_progress": 0.5427270754081541,
+        "part_id": "P-000045",
+        "parts_completed": 9,
+        "downtime_s": 0.0,
+        "energy_kwh": 0.4211213101360194
+      },
+      {
+        "asset_id": "CONV-01",
+        "type": "CONVEYOR",
+        "operating_state": "RUNNING",
+        "health": "NORMAL",
+        "episode_id": null,
+        "alert_ids": [],
+        "derated": false,
+        "stopped_by_twin": false,
+        "failed_restart_checks": null,
+        "speed_setpoint_ratio": 1.0,
+        "speed_actual_ratio": null,
+        "load": 0.10344827586206896,
+        "power_w": 819.312812960757,
+        "coolant_boost": null,
+        "cycle_id": null,
+        "phase": null,
+        "phase_started_at_s": null,
+        "phase_progress": null,
+        "part_id": null,
+        "parts_completed": 38,
+        "downtime_s": 0.0,
+        "energy_kwh": 0.07781160887394843
+      },
+      {
+        "asset_id": "ROBOT-01",
+        "type": "ROBOT",
+        "operating_state": "STARVED",
+        "health": "NORMAL",
+        "episode_id": null,
+        "alert_ids": [],
+        "derated": false,
+        "stopped_by_twin": false,
+        "failed_restart_checks": null,
+        "speed_setpoint_ratio": 1.0,
+        "speed_actual_ratio": 0.0019304541361341375,
+        "load": 0.0,
+        "power_w": 600.0145909109623,
+        "coolant_boost": null,
+        "cycle_id": null,
+        "phase": null,
+        "phase_started_at_s": null,
+        "phase_progress": null,
+        "part_id": null,
+        "parts_completed": 13,
+        "downtime_s": 0.0,
+        "energy_kwh": 0.14689597310213898
+      },
+      {
+        "asset_id": "ROBOT-02",
+        "type": "ROBOT",
+        "operating_state": "RUNNING",
+        "health": "NORMAL",
+        "episode_id": null,
+        "alert_ids": [],
+        "derated": false,
+        "stopped_by_twin": false,
+        "failed_restart_checks": null,
+        "speed_setpoint_ratio": 1.0,
+        "speed_actual_ratio": 1.0,
+        "load": 0.8856597830453622,
+        "power_w": 2194.240517684799,
+        "coolant_boost": null,
+        "cycle_id": "ROBOT-02-C00013",
+        "phase": "PLACE",
+        "phase_started_at_s": 358.0,
+        "phase_progress": 0.9163033433435746,
+        "part_id": "P-000039",
+        "parts_completed": 12,
+        "downtime_s": 0.0,
+        "energy_kwh": 0.1465256311497003
+      },
+      {
+        "asset_id": "ROBOT-03",
+        "type": "ROBOT",
+        "operating_state": "STARVED",
+        "health": "NORMAL",
+        "episode_id": null,
+        "alert_ids": [],
+        "derated": false,
+        "stopped_by_twin": false,
+        "failed_restart_checks": null,
+        "speed_setpoint_ratio": 1.0,
+        "speed_actual_ratio": 8.764248219018819e-08,
+        "load": 0.0,
+        "power_w": 600.0133020983263,
+        "coolant_boost": null,
+        "cycle_id": null,
+        "phase": null,
+        "phase_started_at_s": null,
+        "phase_progress": null,
+        "part_id": null,
+        "parts_completed": 12,
+        "downtime_s": 0.0,
+        "energy_kwh": 0.13910502803136446
+      },
+      {
+        "asset_id": "CONV-02",
+        "type": "CONVEYOR",
+        "operating_state": "RUNNING",
+        "health": "NORMAL",
+        "episode_id": null,
+        "alert_ids": [],
+        "derated": false,
+        "stopped_by_twin": false,
+        "failed_restart_checks": null,
+        "speed_setpoint_ratio": 1.0,
+        "speed_actual_ratio": null,
+        "load": 0.09090909090909091,
+        "power_w": 807.2754844352636,
+        "coolant_boost": null,
+        "cycle_id": null,
+        "phase": null,
+        "phase_started_at_s": null,
+        "phase_progress": null,
+        "part_id": null,
+        "parts_completed": 35,
+        "downtime_s": 0.0,
+        "energy_kwh": 0.07858193076197592
+      }
+    ],
+    "sensors": [
+      {
+        "sensor_id": "CNC-01-TEMP",
+        "asset_id": "CNC-01",
+        "kind": "temperature",
+        "unit": "°C",
+        "value": 79.98952505797887,
+        "quality": "GOOD",
+        "sampled_at_s": 360.0,
+        "expected": 38.68701906277551
+      },
+      {
+        "sensor_id": "CNC-01-VIB",
+        "asset_id": "CNC-01",
+        "kind": "vibration",
+        "unit": "mm/s RMS",
+        "value": 0.9014801030619297,
+        "quality": "GOOD",
+        "sampled_at_s": 360.0,
+        "expected": null
+      },
+      {
+        "sensor_id": "CNC-02-TEMP",
+        "asset_id": "CNC-02",
+        "kind": "temperature",
+        "unit": "°C",
+        "value": 65.06174025995193,
+        "quality": "GOOD",
+        "sampled_at_s": 360.0,
+        "expected": 65.17048102138745
+      },
+      {
+        "sensor_id": "CNC-02-VIB",
+        "asset_id": "CNC-02",
+        "kind": "vibration",
+        "unit": "mm/s RMS",
+        "value": 1.8972176581732367,
+        "quality": "GOOD",
+        "sampled_at_s": 360.0,
+        "expected": null
+      },
+      {
+        "sensor_id": "CNC-03-TEMP",
+        "asset_id": "CNC-03",
+        "kind": "temperature",
+        "unit": "°C",
+        "value": 65.4261268629496,
+        "quality": "GOOD",
+        "sampled_at_s": 360.0,
+        "expected": 64.66610461095618
+      },
+      {
+        "sensor_id": "CNC-03-VIB",
+        "asset_id": "CNC-03",
+        "kind": "vibration",
+        "unit": "mm/s RMS",
+        "value": 1.981190122394973,
+        "quality": "GOOD",
+        "sampled_at_s": 360.0,
+        "expected": null
+      },
+      {
+        "sensor_id": "CNC-04-TEMP",
+        "asset_id": "CNC-04",
+        "kind": "temperature",
+        "unit": "°C",
+        "value": 64.8159576229477,
+        "quality": "GOOD",
+        "sampled_at_s": 360.0,
+        "expected": 64.45993627392987
+      },
+      {
+        "sensor_id": "CNC-04-VIB",
+        "asset_id": "CNC-04",
+        "kind": "vibration",
+        "unit": "mm/s RMS",
+        "value": 2.0584967329127655,
+        "quality": "GOOD",
+        "sampled_at_s": 360.0,
+        "expected": null
+      },
+      {
+        "sensor_id": "CNC-05-TEMP",
+        "asset_id": "CNC-05",
+        "kind": "temperature",
+        "unit": "°C",
+        "value": 65.23520223851338,
+        "quality": "GOOD",
+        "sampled_at_s": 360.0,
+        "expected": 65.02347175431095
+      },
+      {
+        "sensor_id": "CNC-05-VIB",
+        "asset_id": "CNC-05",
+        "kind": "vibration",
+        "unit": "mm/s RMS",
+        "value": 1.9413838921156645,
+        "quality": "GOOD",
+        "sampled_at_s": 360.0,
+        "expected": null
+      },
+      {
+        "sensor_id": "CONV-01-SPEED",
+        "asset_id": "CONV-01",
+        "kind": "belt_speed",
+        "unit": "m/s",
+        "value": 0.5933334845611175,
+        "quality": "GOOD",
+        "sampled_at_s": 360.0,
+        "expected": null
+      },
+      {
+        "sensor_id": "CONV-01-CURRENT",
+        "asset_id": "CONV-01",
+        "kind": "motor_current",
+        "unit": "A",
+        "value": 2.0024398236118337,
+        "quality": "GOOD",
+        "sampled_at_s": 360.0,
+        "expected": 2.0482758620689654
+      },
+      {
+        "sensor_id": "ROBOT-01-TEMP",
+        "asset_id": "ROBOT-01",
+        "kind": "temperature",
+        "unit": "°C",
+        "value": 49.21018211998184,
+        "quality": "GOOD",
+        "sampled_at_s": 360.0,
+        "expected": 48.998999518017875
+      },
+      {
+        "sensor_id": "ROBOT-01-CURRENT",
+        "asset_id": "ROBOT-01",
+        "kind": "motor_current",
+        "unit": "A",
+        "value": 1.4582192955531772,
+        "quality": "GOOD",
+        "sampled_at_s": 360.0,
+        "expected": null
+      },
+      {
+        "sensor_id": "ROBOT-02-TEMP",
+        "asset_id": "ROBOT-02",
+        "kind": "temperature",
+        "unit": "°C",
+        "value": 49.19768129542444,
+        "quality": "GOOD",
+        "sampled_at_s": 360.0,
+        "expected": 49.22793593356754
+      },
+      {
+        "sensor_id": "ROBOT-02-CURRENT",
+        "asset_id": "ROBOT-02",
+        "kind": "motor_current",
+        "unit": "A",
+        "value": 5.549830280869235,
+        "quality": "GOOD",
+        "sampled_at_s": 360.0,
+        "expected": null
+      },
+      {
+        "sensor_id": "ROBOT-03-TEMP",
+        "asset_id": "ROBOT-03",
+        "kind": "temperature",
+        "unit": "°C",
+        "value": 47.185466057643,
+        "quality": "GOOD",
+        "sampled_at_s": 360.0,
+        "expected": 48.01037308045747
+      },
+      {
+        "sensor_id": "ROBOT-03-CURRENT",
+        "asset_id": "ROBOT-03",
+        "kind": "motor_current",
+        "unit": "A",
+        "value": 1.5287755011739368,
+        "quality": "GOOD",
+        "sampled_at_s": 360.0,
+        "expected": null
+      },
+      {
+        "sensor_id": "CONV-02-SPEED",
+        "asset_id": "CONV-02",
+        "kind": "belt_speed",
+        "unit": "m/s",
+        "value": 0.6002711274300447,
+        "quality": "GOOD",
+        "sampled_at_s": 360.0,
+        "expected": null
+      },
+      {
+        "sensor_id": "CONV-02-CURRENT",
+        "asset_id": "CONV-02",
+        "kind": "motor_current",
+        "unit": "A",
+        "value": 2.0725529462519257,
+        "quality": "GOOD",
+        "sampled_at_s": 360.0,
+        "expected": 2.018181818181818
+      }
+    ],
+    "alerts": [
+      {
+        "alert_id": "AL-0001",
+        "episode_id": "EP-0001",
+        "asset_id": "CNC-01",
+        "rule_id": "CNC-01:residual",
+        "kind": "RESIDUAL",
+        "severity": "ADVISORY",
+        "basis": "INFERRED",
+        "message": "Cooling degradation suspected",
+        "raised_at_s": 98.0,
+        "sensor_ids": [
+          "CNC-01-TEMP"
+        ],
+        "value": 10.218387451472069,
+        "threshold": 5.0,
+        "unit": "°C",
+        "expected": 64.95808937094634,
+        "suspected_cause": "COOLING_DEGRADED"
+      },
+      {
+        "alert_id": "AL-0002",
+        "episode_id": "EP-0001",
+        "asset_id": "CNC-01",
+        "rule_id": "CNC-01:temperature:warning",
+        "kind": "LIMIT",
+        "severity": "WARNING",
+        "basis": "OBSERVED",
+        "message": "Temperature above the warning limit",
+        "raised_at_s": 144.0,
+        "sensor_ids": [
+          "CNC-01-TEMP"
+        ],
+        "value": 86.15928886178335,
+        "threshold": 85.0,
+        "unit": "°C",
+        "expected": 65.12167329654272,
+        "suspected_cause": "COOLING_DEGRADED"
+      },
+      {
+        "alert_id": "AL-0003",
+        "episode_id": "EP-0001",
+        "asset_id": "CNC-01",
+        "rule_id": "CNC-01:temperature:critical",
+        "kind": "LIMIT",
+        "severity": "CRITICAL",
+        "basis": "OBSERVED",
+        "message": "Temperature above the critical limit",
+        "raised_at_s": 310.0,
+        "sensor_ids": [
+          "CNC-01-TEMP"
+        ],
+        "value": 96.32575693602317,
+        "threshold": 95.0,
+        "unit": "°C",
+        "expected": 53.49702574953811,
+        "suspected_cause": "COOLING_FAILURE"
+      }
+    ],
+    "work_orders": [
+      {
+        "work_order_id": "WO-0001",
+        "episode_id": "EP-0001",
+        "asset_id": "CNC-01",
+        "priority": "URGENT",
+        "status": "REPAIRING",
+        "required_skill": "cooling",
+        "reason": "Temperature above the critical limit",
+        "suspected_cause": "COOLING_FAILURE",
+        "confirmed_causes": [
+          "COOLING_FAILURE"
+        ],
+        "repaired_causes": [],
+        "engineer_id": "ENG-AHMED",
+        "created_at_s": 310.0,
+        "updated_at_s": 355.0
+      }
+    ],
+    "engineers": [
+      {
+        "engineer_id": "ENG-AHMED",
+        "name": "Ahmed",
+        "phase": "REPAIRING",
+        "x_m": 1.0,
+        "y_m": 6.0,
+        "work_order_id": "WO-0001",
+        "asset_id": "CNC-01",
+        "phase_started_at_s": 354.0,
+        "phase_ends_at_s": 463.5130191664601
+      },
+      {
+        "engineer_id": "ENG-OMAR",
+        "name": "Omar",
+        "phase": "HOME",
+        "x_m": 10.0,
+        "y_m": 12.0,
+        "work_order_id": null,
+        "asset_id": null,
+        "phase_started_at_s": 0.0,
+        "phase_ends_at_s": null
+      },
+      {
+        "engineer_id": "ENG-SARA",
+        "name": "Sara",
+        "phase": "HOME",
+        "x_m": 12.0,
+        "y_m": 12.0,
+        "work_order_id": null,
+        "asset_id": null,
+        "phase_started_at_s": 0.0,
+        "phase_ends_at_s": null
+      }
+    ],
+    "workpieces": [
+      {
+        "part_id": "P-000047",
+        "stage": "RAW_BUFFER",
+        "owner_id": "RAW-BUFFER",
+        "slot": 0,
+        "position_m": null,
+        "progress": null
+      },
+      {
+        "part_id": "P-000048",
+        "stage": "RAW_BUFFER",
+        "owner_id": "RAW-BUFFER",
+        "slot": 1,
+        "position_m": null,
+        "progress": null
+      },
+      {
+        "part_id": "P-000049",
+        "stage": "RAW_BUFFER",
+        "owner_id": "RAW-BUFFER",
+        "slot": 2,
+        "position_m": null,
+        "progress": null
+      },
+      {
+        "part_id": "P-000050",
+        "stage": "RAW_BUFFER",
+        "owner_id": "RAW-BUFFER",
+        "slot": 3,
+        "position_m": null,
+        "progress": null
+      },
+      {
+        "part_id": "P-000051",
+        "stage": "RAW_BUFFER",
+        "owner_id": "RAW-BUFFER",
+        "slot": 4,
+        "position_m": null,
+        "progress": null
+      },
+      {
+        "part_id": "P-000052",
+        "stage": "RAW_BUFFER",
+        "owner_id": "RAW-BUFFER",
+        "slot": 5,
+        "position_m": null,
+        "progress": null
+      },
+      {
+        "part_id": "P-000053",
+        "stage": "RAW_BUFFER",
+        "owner_id": "RAW-BUFFER",
+        "slot": 6,
+        "position_m": null,
+        "progress": null
+      },
+      {
+        "part_id": "P-000054",
+        "stage": "RAW_BUFFER",
+        "owner_id": "RAW-BUFFER",
+        "slot": 7,
+        "position_m": null,
+        "progress": null
+      },
+      {
+        "part_id": "P-000055",
+        "stage": "RAW_BUFFER",
+        "owner_id": "RAW-BUFFER",
+        "slot": 8,
+        "position_m": null,
+        "progress": null
+      },
+      {
+        "part_id": "P-000056",
+        "stage": "RAW_BUFFER",
+        "owner_id": "RAW-BUFFER",
+        "slot": 9,
+        "position_m": null,
+        "progress": null
+      },
+      {
+        "part_id": "P-000035",
+        "stage": "MACHINING",
+        "owner_id": "CNC-01",
+        "slot": null,
+        "position_m": null,
+        "progress": null
+      },
+      {
+        "part_id": "P-000043",
+        "stage": "MACHINING",
+        "owner_id": "CNC-02",
+        "slot": null,
+        "position_m": null,
+        "progress": null
+      },
+      {
+        "part_id": "P-000046",
+        "stage": "MACHINING",
+        "owner_id": "CNC-03",
+        "slot": null,
+        "position_m": null,
+        "progress": null
+      },
+      {
+        "part_id": "P-000044",
+        "stage": "MACHINING",
+        "owner_id": "CNC-04",
+        "slot": null,
+        "position_m": null,
+        "progress": null
+      },
+      {
+        "part_id": "P-000045",
+        "stage": "MACHINING",
+        "owner_id": "CNC-05",
+        "slot": null,
+        "position_m": null,
+        "progress": null
+      },
+      {
+        "part_id": "P-000039",
+        "stage": "ASSEMBLY",
+        "owner_id": "ROBOT-02",
+        "slot": null,
+        "position_m": null,
+        "progress": null
+      },
+      {
+        "part_id": "P-000041",
+        "stage": "TRANSFER",
+        "owner_id": "CONV-01",
+        "slot": null,
+        "position_m": 13.6,
+        "progress": 0.7999999999999999
+      },
+      {
+        "part_id": "P-000040",
+        "stage": "TRANSFER",
+        "owner_id": "CONV-01",
+        "slot": null,
+        "position_m": 12.399999999999999,
+        "progress": 0.7294117647058823
+      },
+      {
+        "part_id": "P-000042",
+        "stage": "TRANSFER",
+        "owner_id": "CONV-01",
+        "slot": null,
+        "position_m": 7.6,
+        "progress": 0.44705882352941173
+      },
+      {
+        "part_id": "P-000036",
+        "stage": "OUTBOUND",
+        "owner_id": "CONV-02",
+        "slot": null,
+        "position_m": 12.399999999999995,
+        "progress": 0.9538461538461535
+      },
+      {
+        "part_id": "P-000038",
+        "stage": "OUTBOUND",
+        "owner_id": "CONV-02",
+        "slot": null,
+        "position_m": 3.4000000000000004,
+        "progress": 0.26153846153846155
+      }
+    ],
+    "buffers": [
+      {
+        "buffer_id": "RAW-BUFFER",
+        "count": 10,
+        "capacity": 12
+      },
+      {
+        "buffer_id": "ASSEMBLY-BUFFER",
+        "count": 0,
+        "capacity": 6
+      },
+      {
+        "buffer_id": "CNC-01-OUT",
+        "count": 0,
+        "capacity": 2
+      },
+      {
+        "buffer_id": "CNC-02-OUT",
+        "count": 0,
+        "capacity": 2
+      },
+      {
+        "buffer_id": "CNC-03-OUT",
+        "count": 0,
+        "capacity": 2
+      },
+      {
+        "buffer_id": "CNC-04-OUT",
+        "count": 0,
+        "capacity": 2
+      },
+      {
+        "buffer_id": "CNC-05-OUT",
+        "count": 0,
+        "capacity": 2
+      },
+      {
+        "buffer_id": "ROBOT-01-OUT",
+        "count": 0,
+        "capacity": 1
+      },
+      {
+        "buffer_id": "ROBOT-02-OUT",
+        "count": 0,
+        "capacity": 1
+      },
+      {
+        "buffer_id": "ROBOT-03-OUT",
+        "count": 0,
+        "capacity": 1
+      }
+    ],
+    "production": {
+      "parts_created": 56,
+      "parts_finished": 35,
+      "parts_scrapped": 0,
+      "work_in_progress": 21,
+      "throughput_per_hour": 350.0,
+      "energy_kwh": 2.58516081147744
+    }
+  },
+  "events": [
+    {
+      "event_id": "bec89e46-19e8-52d5-b2e2-a57361216f9a",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 98,
+      "index": 0,
+      "simulated_time_s": 98.0,
+      "recorded_at_utc": "2026-12-20T12:54:27.903+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "EpisodeOpened",
+      "correlation_id": "EP-0001",
+      "summary": "episode EP-0001 opened",
+      "payload": {
+        "episode_id": "EP-0001"
+      }
+    },
+    {
+      "event_id": "8c5f1180-68e7-5f9e-b1b8-b2403525ce88",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 98,
+      "index": 1,
+      "simulated_time_s": 98.0,
+      "recorded_at_utc": "2026-12-20T12:54:27.903+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "RuleEvaluated",
+      "correlation_id": "EP-0001",
+      "summary": "rule residual triggered: 10.2, limit 5",
+      "payload": {
+        "rule_id": "CNC-01:residual",
+        "triggered": true,
+        "sensor_ids": [
+          "CNC-01-TEMP"
+        ],
+        "value": 10.218387451472069,
+        "threshold": 5.0,
+        "held_s": 20.0
+      }
+    },
+    {
+      "event_id": "ffc02abd-66e5-5e2d-8048-23edcf35fdb9",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 98,
+      "index": 2,
+      "simulated_time_s": 98.0,
+      "recorded_at_utc": "2026-12-20T12:54:27.903+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "AlertRaised",
+      "correlation_id": "EP-0001",
+      "summary": "ADVISORY (inferred): Cooling degradation suspected: 10.2 °C, limit 5, expected 65.0, suspected COOLING_DEGRADED",
+      "payload": {
+        "alert": {
+          "alert_id": "AL-0001",
+          "episode_id": "EP-0001",
+          "asset_id": "CNC-01",
+          "rule_id": "CNC-01:residual",
+          "kind": "RESIDUAL",
+          "severity": "ADVISORY",
+          "basis": "INFERRED",
+          "message": "Cooling degradation suspected",
+          "raised_at": 98.0,
+          "sensor_ids": [
+            "CNC-01-TEMP"
+          ],
+          "readings": {
+            "CNC-01-TEMP": 75.17647682241841,
+            "CNC-01-VIB": 1.8242938924734244
+          },
+          "value": 10.218387451472069,
+          "threshold": 5.0,
+          "unit": "°C",
+          "expected": 64.95808937094634,
+          "suspected": "COOLING_DEGRADED"
+        }
+      }
+    },
+    {
+      "event_id": "017ea7bc-f7c8-56c0-ab82-6768533b9947",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 98,
+      "index": 3,
+      "simulated_time_s": 98.0,
+      "recorded_at_utc": "2026-12-20T12:54:27.903+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "HealthChanged",
+      "correlation_id": "EP-0001",
+      "summary": "health NORMAL → ADVISORY",
+      "payload": {
+        "previous": "NORMAL",
+        "current": "ADVISORY"
+      }
+    },
+    {
+      "event_id": "2a40a348-67fa-5852-ab76-f46894e84b7a",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 144,
+      "index": 0,
+      "simulated_time_s": 144.0,
+      "recorded_at_utc": "2026-12-20T12:54:32.507+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "RuleEvaluated",
+      "correlation_id": "EP-0001",
+      "summary": "rule temperature:warning triggered: 86.2, limit 85",
+      "payload": {
+        "rule_id": "CNC-01:temperature:warning",
+        "triggered": true,
+        "sensor_ids": [
+          "CNC-01-TEMP"
+        ],
+        "value": 86.15928886178335,
+        "threshold": 85.0,
+        "held_s": 5.0
+      }
+    },
+    {
+      "event_id": "2da85986-077c-563b-86a6-1b0ac9d9c9b5",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 144,
+      "index": 1,
+      "simulated_time_s": 144.0,
+      "recorded_at_utc": "2026-12-20T12:54:32.507+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "AlertRaised",
+      "correlation_id": "EP-0001",
+      "summary": "WARNING (observed): Temperature above the warning limit: 86.2 °C, limit 85, expected 65.1, suspected COOLING_DEGRADED",
+      "payload": {
+        "alert": {
+          "alert_id": "AL-0002",
+          "episode_id": "EP-0001",
+          "asset_id": "CNC-01",
+          "rule_id": "CNC-01:temperature:warning",
+          "kind": "LIMIT",
+          "severity": "WARNING",
+          "basis": "OBSERVED",
+          "message": "Temperature above the warning limit",
+          "raised_at": 144.0,
+          "sensor_ids": [
+            "CNC-01-TEMP"
+          ],
+          "readings": {
+            "CNC-01-TEMP": 86.15928886178335,
+            "CNC-01-VIB": 2.005649735061465
+          },
+          "value": 86.15928886178335,
+          "threshold": 85.0,
+          "unit": "°C",
+          "expected": 65.12167329654272,
+          "suspected": "COOLING_DEGRADED"
+        }
+      }
+    },
+    {
+      "event_id": "0ad571e1-b9e8-5f5d-a32d-355bf5ae030f",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 144,
+      "index": 2,
+      "simulated_time_s": 144.0,
+      "recorded_at_utc": "2026-12-20T12:54:32.507+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "ControlDecision",
+      "correlation_id": "EP-0001",
+      "summary": "SetSpeed 0.7: Temperature above the warning limit",
+      "payload": {
+        "command_id": "TWIN-0001",
+        "action": "SetSpeed",
+        "value": 0.7,
+        "reason": "Temperature above the warning limit",
+        "alert_id": "AL-0002"
+      }
+    },
+    {
+      "event_id": "824e3fa7-a31b-5c8b-b3e5-19c52df92a87",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 144,
+      "index": 3,
+      "simulated_time_s": 144.0,
+      "recorded_at_utc": "2026-12-20T12:54:32.507+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "ControlDecision",
+      "correlation_id": "EP-0001",
+      "summary": "SetCoolantBoost 1.2: Temperature above the warning limit",
+      "payload": {
+        "command_id": "TWIN-0002",
+        "action": "SetCoolantBoost",
+        "value": 1.2,
+        "reason": "Temperature above the warning limit",
+        "alert_id": "AL-0002"
+      }
+    },
+    {
+      "event_id": "b17ca738-1bdb-5a75-ab43-d9270e2a260d",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 144,
+      "index": 4,
+      "simulated_time_s": 144.0,
+      "recorded_at_utc": "2026-12-20T12:54:32.507+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "HealthChanged",
+      "correlation_id": "EP-0001",
+      "summary": "health ADVISORY → WARNING",
+      "payload": {
+        "previous": "ADVISORY",
+        "current": "WARNING"
+      }
+    },
+    {
+      "event_id": "284ac7dc-229c-53aa-8219-654477caa03d",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 310,
+      "index": 0,
+      "simulated_time_s": 310.0,
+      "recorded_at_utc": "2026-12-20T12:54:49.100+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "RuleEvaluated",
+      "correlation_id": "EP-0001",
+      "summary": "rule temperature:critical triggered: 96.3, limit 95",
+      "payload": {
+        "rule_id": "CNC-01:temperature:critical",
+        "triggered": true,
+        "sensor_ids": [
+          "CNC-01-TEMP"
+        ],
+        "value": 96.32575693602317,
+        "threshold": 95.0,
+        "held_s": 5.0
+      }
+    },
+    {
+      "event_id": "d7c1d965-b47f-5afa-8e0f-ddccf5d92189",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 310,
+      "index": 1,
+      "simulated_time_s": 310.0,
+      "recorded_at_utc": "2026-12-20T12:54:49.100+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "AlertRaised",
+      "correlation_id": "EP-0001",
+      "summary": "CRITICAL (observed): Temperature above the critical limit: 96.3 °C, limit 95, expected 53.5, suspected COOLING_FAILURE",
+      "payload": {
+        "alert": {
+          "alert_id": "AL-0003",
+          "episode_id": "EP-0001",
+          "asset_id": "CNC-01",
+          "rule_id": "CNC-01:temperature:critical",
+          "kind": "LIMIT",
+          "severity": "CRITICAL",
+          "basis": "OBSERVED",
+          "message": "Temperature above the critical limit",
+          "raised_at": 310.0,
+          "sensor_ids": [
+            "CNC-01-TEMP"
+          ],
+          "readings": {
+            "CNC-01-TEMP": 96.32575693602317,
+            "CNC-01-VIB": 1.469438572520443
+          },
+          "value": 96.32575693602317,
+          "threshold": 95.0,
+          "unit": "°C",
+          "expected": 53.49702574953811,
+          "suspected": "COOLING_FAILURE"
+        }
+      }
+    },
+    {
+      "event_id": "3276fa1e-01e4-5b2c-b7f7-fb576c979ba1",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 310,
+      "index": 2,
+      "simulated_time_s": 310.0,
+      "recorded_at_utc": "2026-12-20T12:54:49.100+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "ControlDecision",
+      "correlation_id": "EP-0001",
+      "summary": "StopAsset: Temperature above the critical limit",
+      "payload": {
+        "command_id": "TWIN-0003",
+        "action": "StopAsset",
+        "value": null,
+        "reason": "Temperature above the critical limit",
+        "alert_id": "AL-0003"
+      }
+    },
+    {
+      "event_id": "836a906c-ae9b-5943-94a3-1689b8c12d28",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 310,
+      "index": 3,
+      "simulated_time_s": 310.0,
+      "recorded_at_utc": "2026-12-20T12:54:49.100+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "WorkOrderChanged",
+      "correlation_id": "EP-0001",
+      "summary": "WO-0001 QUEUED (URGENT): created: Temperature above the critical limit",
+      "payload": {
+        "work_order": {
+          "work_order_id": "WO-0001",
+          "episode_id": "EP-0001",
+          "asset_id": "CNC-01",
+          "priority": "URGENT",
+          "status": "QUEUED",
+          "required_skill": "cooling",
+          "reason": "Temperature above the critical limit",
+          "suspected": "COOLING_FAILURE",
+          "confirmed_causes": [],
+          "repaired_causes": [],
+          "engineer_id": null,
+          "created_at": 310.0,
+          "updated_at": 310.0
+        },
+        "note": "created: Temperature above the critical limit"
+      }
+    },
+    {
+      "event_id": "a27a4a0b-b3ec-5e14-876d-082ab86b8aa3",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 310,
+      "index": 4,
+      "simulated_time_s": 310.0,
+      "recorded_at_utc": "2026-12-20T12:54:49.100+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "RestartEvaluated",
+      "correlation_id": "EP-0001",
+      "summary": "restart blocked: repair_complete, cooled_down, no_active_warning",
+      "payload": {
+        "allowed": false,
+        "checks": {
+          "repair_complete": false,
+          "readings_valid": true,
+          "cooled_down": false,
+          "no_active_warning": false,
+          "engineer_clear": true,
+          "not_locked_out": true,
+          "no_manual_stop": true
+        }
+      }
+    },
+    {
+      "event_id": "9b5948ba-f5cf-52fd-9600-07e673bcaabf",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 310,
+      "index": 5,
+      "simulated_time_s": 310.0,
+      "recorded_at_utc": "2026-12-20T12:54:49.100+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "HealthChanged",
+      "correlation_id": "EP-0001",
+      "summary": "health WARNING → CRITICAL",
+      "payload": {
+        "previous": "WARNING",
+        "current": "CRITICAL"
+      }
+    },
+    {
+      "event_id": "4a518f5e-608a-5309-bae9-eb97eec5e7f9",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 310,
+      "index": 6,
+      "simulated_time_s": 310.0,
+      "recorded_at_utc": "2026-12-20T12:54:49.100+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "WorkOrderChanged",
+      "correlation_id": "EP-0001",
+      "summary": "WO-0001 ASSIGNED (URGENT) ENG-AHMED: assigned to the responsible engineer",
+      "payload": {
+        "work_order": {
+          "work_order_id": "WO-0001",
+          "episode_id": "EP-0001",
+          "asset_id": "CNC-01",
+          "priority": "URGENT",
+          "status": "ASSIGNED",
+          "required_skill": "cooling",
+          "reason": "Temperature above the critical limit",
+          "suspected": "COOLING_FAILURE",
+          "confirmed_causes": [],
+          "repaired_causes": [],
+          "engineer_id": "ENG-AHMED",
+          "created_at": 310.0,
+          "updated_at": 310.0
+        },
+        "note": "assigned to the responsible engineer"
+      }
+    },
+    {
+      "event_id": "7d9d220b-915e-5a64-8a83-ef01f212b3c5",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 311,
+      "index": 0,
+      "simulated_time_s": 311.0,
+      "recorded_at_utc": "2026-12-20T12:54:49.209+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "MaintenanceProgress",
+      "correlation_id": "EP-0001",
+      "summary": "WO-0001 ENG-AHMED: engineer dispatched",
+      "payload": {
+        "progress": "ENGINEER_DISPATCHED",
+        "work_order_id": "WO-0001",
+        "engineer_id": "ENG-AHMED",
+        "failure_modes": []
+      }
+    },
+    {
+      "event_id": "a14715ac-f2f7-59c9-a1a8-0da27aeec2a6",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 320,
+      "index": 0,
+      "simulated_time_s": 320.0,
+      "recorded_at_utc": "2026-12-20T12:54:50.109+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "MaintenanceProgress",
+      "correlation_id": "EP-0001",
+      "summary": "WO-0001 ENG-AHMED: engineer arrived",
+      "payload": {
+        "progress": "ENGINEER_ARRIVED",
+        "work_order_id": "WO-0001",
+        "engineer_id": "ENG-AHMED",
+        "failure_modes": []
+      }
+    },
+    {
+      "event_id": "76752ebd-0f82-578d-9b1f-b3a58dcb43fa",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 320,
+      "index": 1,
+      "simulated_time_s": 320.0,
+      "recorded_at_utc": "2026-12-20T12:54:50.109+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "WorkOrderChanged",
+      "correlation_id": "EP-0001",
+      "summary": "WO-0001 INSPECTING (URGENT) ENG-AHMED: engineer arrived",
+      "payload": {
+        "work_order": {
+          "work_order_id": "WO-0001",
+          "episode_id": "EP-0001",
+          "asset_id": "CNC-01",
+          "priority": "URGENT",
+          "status": "INSPECTING",
+          "required_skill": "cooling",
+          "reason": "Temperature above the critical limit",
+          "suspected": "COOLING_FAILURE",
+          "confirmed_causes": [],
+          "repaired_causes": [],
+          "engineer_id": "ENG-AHMED",
+          "created_at": 310.0,
+          "updated_at": 320.0
+        },
+        "note": "engineer arrived"
+      }
+    },
+    {
+      "event_id": "9794848c-d442-549f-9e57-916b95dfd2af",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 320,
+      "index": 2,
+      "simulated_time_s": 320.0,
+      "recorded_at_utc": "2026-12-20T12:54:50.109+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "RestartEvaluated",
+      "correlation_id": "EP-0001",
+      "summary": "restart blocked: repair_complete, cooled_down, no_active_warning, engineer_clear",
+      "payload": {
+        "allowed": false,
+        "checks": {
+          "repair_complete": false,
+          "readings_valid": true,
+          "cooled_down": false,
+          "no_active_warning": false,
+          "engineer_clear": false,
+          "not_locked_out": true,
+          "no_manual_stop": true
+        }
+      }
+    },
+    {
+      "event_id": "8e63c28a-462c-5a83-b604-5a76fd43b456",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 354,
+      "index": 0,
+      "simulated_time_s": 354.0,
+      "recorded_at_utc": "2026-12-20T12:54:53.506+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "MaintenanceProgress",
+      "correlation_id": "EP-0001",
+      "summary": "WO-0001 ENG-AHMED: inspection finding: COOLING_FAILURE",
+      "payload": {
+        "progress": "INSPECTION_FINDING",
+        "work_order_id": "WO-0001",
+        "engineer_id": "ENG-AHMED",
+        "failure_modes": [
+          "COOLING_FAILURE"
+        ]
+      }
+    },
+    {
+      "event_id": "20c6e782-54c2-5ae7-8255-a5f3a6c08f48",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 354,
+      "index": 1,
+      "simulated_time_s": 354.0,
+      "recorded_at_utc": "2026-12-20T12:54:53.506+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "WorkOrderChanged",
+      "correlation_id": "EP-0001",
+      "summary": "WO-0001 INSPECTING (URGENT) ENG-AHMED: inspection confirmed COOLING_FAILURE",
+      "payload": {
+        "work_order": {
+          "work_order_id": "WO-0001",
+          "episode_id": "EP-0001",
+          "asset_id": "CNC-01",
+          "priority": "URGENT",
+          "status": "INSPECTING",
+          "required_skill": "cooling",
+          "reason": "Temperature above the critical limit",
+          "suspected": "COOLING_FAILURE",
+          "confirmed_causes": [
+            "COOLING_FAILURE"
+          ],
+          "repaired_causes": [],
+          "engineer_id": "ENG-AHMED",
+          "created_at": 310.0,
+          "updated_at": 354.0
+        },
+        "note": "inspection confirmed COOLING_FAILURE"
+      }
+    },
+    {
+      "event_id": "d0d50fef-4b4b-5213-9343-1fbd05abc147",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 355,
+      "index": 0,
+      "simulated_time_s": 355.0,
+      "recorded_at_utc": "2026-12-20T12:54:53.601+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "MaintenanceProgress",
+      "correlation_id": "EP-0001",
+      "summary": "WO-0001 ENG-AHMED: repair started: COOLING_FAILURE",
+      "payload": {
+        "progress": "REPAIR_STARTED",
+        "work_order_id": "WO-0001",
+        "engineer_id": "ENG-AHMED",
+        "failure_modes": [
+          "COOLING_FAILURE"
+        ]
+      }
+    },
+    {
+      "event_id": "715d686f-6861-571c-8855-0491628bffb1",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 355,
+      "index": 1,
+      "simulated_time_s": 355.0,
+      "recorded_at_utc": "2026-12-20T12:54:53.601+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "WorkOrderChanged",
+      "correlation_id": "EP-0001",
+      "summary": "WO-0001 REPAIRING (URGENT) ENG-AHMED: repair started",
+      "payload": {
+        "work_order": {
+          "work_order_id": "WO-0001",
+          "episode_id": "EP-0001",
+          "asset_id": "CNC-01",
+          "priority": "URGENT",
+          "status": "REPAIRING",
+          "required_skill": "cooling",
+          "reason": "Temperature above the critical limit",
+          "suspected": "COOLING_FAILURE",
+          "confirmed_causes": [
+            "COOLING_FAILURE"
+          ],
+          "repaired_causes": [],
+          "engineer_id": "ENG-AHMED",
+          "created_at": 310.0,
+          "updated_at": 355.0
+        },
+        "note": "repair started"
+      }
+    },
+    {
+      "event_id": "b78bb155-c75a-5ba4-9990-532e100121f5",
+      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "sequence": 355,
+      "index": 2,
+      "simulated_time_s": 355.0,
+      "recorded_at_utc": "2026-12-20T12:54:53.601+00:00",
+      "asset_id": "CNC-01",
+      "event_type": "RestartEvaluated",
+      "correlation_id": "EP-0001",
+      "summary": "restart blocked: repair_complete, cooled_down, no_active_warning, engineer_clear, not_locked_out",
+      "payload": {
+        "allowed": false,
+        "checks": {
+          "repair_complete": false,
+          "readings_valid": true,
+          "cooled_down": false,
+          "no_active_warning": false,
+          "engineer_clear": false,
+          "not_locked_out": false,
+          "no_manual_stop": true
+        }
+      }
+    }
+  ]
+}

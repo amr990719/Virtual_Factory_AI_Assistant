@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "scenario_id": {
+      "title": "Scenario Id",
+      "type": "string"
+    },
+    "scenario_title": {
+      "title": "Scenario Title",
+      "type": "string"
+    },
+    "seed": {
+      "title": "Seed",
+      "type": "integer"
+    },
+    "config_version": {
+      "title": "Config Version",
+      "type": "string"
+    },
+    "started_at_utc": {
+      "title": "Started At Utc",
+      "type": "string"
+    }
+  },
+  "required": [
+    "run_id",
+    "scenario_id",
+    "scenario_title",
+    "seed",
+    "config_version",
+    "started_at_utc"
+  ],
+  "title": "RunInfoModel",
+  "type": "object"
+}

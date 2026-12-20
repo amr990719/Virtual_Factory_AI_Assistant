@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "FailureMode": {
+      "enum": [
+        "COOLING_DEGRADED",
+        "COOLING_FAILURE",
+        "BEARING_WEAR",
+        "CONVEYOR_JAM",
+        "SENSOR_DROPOUT"
+      ],
+      "title": "FailureMode",
+      "type": "string"
+    },
+    "Priority": {
+      "enum": [
+        "LOW",
+        "NORMAL",
+        "HIGH",
+        "URGENT"
+      ],
+      "title": "Priority",
+      "type": "string"
+    },
+    "WorkOrder": {
+      "properties": {
+        "work_order_id": {
+          "title": "Work Order Id",
+          "type": "string"
+        },
+        "episode_id": {
+          "title": "Episode Id",
+          "type": "string"
+        },
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "priority": {
+          "$ref": "#/$defs/Priority"
+        },
+        "status": {
+          "$ref": "#/$defs/WorkOrderStatus"
+        },
+        "required_skill": {
+          "title": "Required Skill",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "suspected_cause": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FailureMode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "confirmed_causes": {
+          "description": "Found by an inspection",
+          "items": {
+            "$ref": "#/$defs/FailureMode"
+          },
+          "title": "Confirmed Causes",
+          "type": "array"
+        },
+        "repaired_causes": {
+          "items": {
+            "$ref": "#/$defs/FailureMode"
+          },
+          "title": "Repaired Causes",
+          "type": "array"
+        },
+        "engineer_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Engineer Id"
+        },
+        "created_at_s": {
+          "title": "Created At S",
+          "type": "number"
+        },
+        "updated_at_s": {
+          "title": "Updated At S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "work_order_id",
+        "episode_id",
+        "asset_id",
+        "priority",
+        "status",
+        "required_skill",
+        "reason",
+        "suspected_cause",
+        "confirmed_causes",
+        "repaired_causes",
+        "engineer_id",
+        "created_at_s",
+        "updated_at_s"
+      ],
+      "title": "WorkOrder",
+      "type": "object"
+    },
+    "WorkOrderStatus": {
+      "enum": [
+        "QUEUED",
+        "ASSIGNED",
+        "INSPECTING",
+        "REPAIRING",
+        "COMPLETED",
+        "NO_FAULT_FOUND"
+      ],
+      "title": "WorkOrderStatus",
+      "type": "string"
+    }
+  },
+  "items": {
+    "$ref": "#/$defs/WorkOrder"
+  },
+  "type": "array"
+}

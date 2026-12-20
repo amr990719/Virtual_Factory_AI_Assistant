@@ -1,0 +1,5 @@
+{
+  "failure_mode": "SENSOR_DROPOUT",
+  "asset_id": "CNC-04",
+  "sensor_id": "CNC-04-TEMP"
+}

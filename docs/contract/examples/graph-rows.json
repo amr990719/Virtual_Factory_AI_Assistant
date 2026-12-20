@@ -1,0 +1,43 @@
+{
+  "query": "why",
+  "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+  "projection": {
+    "available": true,
+    "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+    "projected_sequence": 361,
+    "lag_steps": 0,
+    "lag_wall_s": 0.0,
+    "pending_changes": 0,
+    "updated_at_utc": "2026-12-20T12:54:54.262+00:00",
+    "error": null
+  },
+  "rows": [
+    {
+      "command_id": "TWIN-0003",
+      "action": "StopAsset",
+      "value": null,
+      "origin": "TWIN",
+      "reason": "Temperature above the critical limit",
+      "decided_at_s": 310.0,
+      "alert_id": "AL-0003",
+      "severity": "CRITICAL",
+      "basis": "OBSERVED",
+      "alert": "Temperature above the critical limit",
+      "measured": 96.32575693602317,
+      "threshold": 95.0,
+      "unit": "°C",
+      "sensor_ids": [
+        "CNC-01-TEMP"
+      ],
+      "suspected_causes": [
+        "COOLING_FAILURE"
+      ],
+      "work_order_ids": [
+        "WO-0001"
+      ],
+      "confirmed_causes": [
+        "COOLING_FAILURE"
+      ]
+    }
+  ]
+}

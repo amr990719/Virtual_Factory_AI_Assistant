@@ -1,0 +1,35 @@
+# Throwaway databases for the integration tests: nothing is kept, and the ports differ from the
+# application's. From deployment/:  docker compose -f compose.test.yaml up -d --wait
+name: virtual-factory-test
+
+services:
+  postgres:
+    image: postgres:18.7-alpine3.25
+    environment:
+      POSTGRES_USER: test
+      POSTGRES_PASSWORD: test-only
+      POSTGRES_DB: test
+    command: [postgres, -c, max_connections=200]
+    ports: ["127.0.0.1:55432:5432"]
+    tmpfs: [/var/lib/postgresql]
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, test]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  neo4j:
+    image: neo4j:5.26.35-community
+    environment:
+      NEO4J_AUTH: neo4j/test-only-password
+      NEO4J_server_memory_heap_initial__size: 512m
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 128m
+      NEO4J_dbms_usage__report_enabled: "false"
+    ports: ["127.0.0.1:57687:7687"]
+    tmpfs: [/data, /logs]
+    healthcheck:
+      test: [CMD, cypher-shell, -u, neo4j, -p, test-only-password, "RETURN 1"]
+      interval: 2s
+      timeout: 10s
+      retries: 60

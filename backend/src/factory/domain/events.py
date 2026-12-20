@@ -7,7 +7,7 @@ failure mode stays a suspicion until a work order lists it as a confirmed cause.
 from dataclasses import dataclass
 from enum import StrEnum
 
-from .enums import FailureMode, SensorKind
+from .enums import FailureMode, MaintenanceEventType, SensorKind
 
 
 class Health(StrEnum):
@@ -182,6 +182,16 @@ class WorkOrderChanged:
 
 
 @dataclass(frozen=True, slots=True)
+class MaintenanceProgress:
+    """What an engineer reported: observed, unlike the twin's own conclusions."""
+
+    progress: MaintenanceEventType
+    work_order_id: str
+    engineer_id: str
+    failure_modes: tuple[FailureMode, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class RestartEvaluated:
     allowed: bool
     checks: dict[str, bool]
@@ -197,6 +207,7 @@ Payload = (
     | ControlDecision
     | CommandRejected
     | WorkOrderChanged
+    | MaintenanceProgress
     | RestartEvaluated
 )
 

@@ -1,0 +1,802 @@
+{
+  "schema_version": "1.0",
+  "factory_id": "FACTORY-01",
+  "name": "Virtual Factory",
+  "config_version": "4045435c2ba0",
+  "step_s": 1.0,
+  "areas": [
+    {
+      "area_id": "AREA-RAW",
+      "name": "Raw Material",
+      "centre": {
+        "x_m": -4.0,
+        "y_m": 4.0
+      },
+      "width_m": 4.0,
+      "depth_m": 6.0
+    },
+    {
+      "area_id": "AREA-MACHINING",
+      "name": "Machining",
+      "centre": {
+        "x_m": 7.0,
+        "y_m": 4.0
+      },
+      "width_m": 16.0,
+      "depth_m": 5.0
+    },
+    {
+      "area_id": "AREA-TRANSFER",
+      "name": "Transfer",
+      "centre": {
+        "x_m": 8.0,
+        "y_m": 0.0
+      },
+      "width_m": 20.0,
+      "depth_m": 2.0
+    },
+    {
+      "area_id": "AREA-ASSEMBLY",
+      "name": "Assembly",
+      "centre": {
+        "x_m": 26.0,
+        "y_m": 2.0
+      },
+      "width_m": 14.0,
+      "depth_m": 6.0
+    },
+    {
+      "area_id": "AREA-FINISHED",
+      "name": "Finished Goods",
+      "centre": {
+        "x_m": 37.0,
+        "y_m": 4.0
+      },
+      "width_m": 4.0,
+      "depth_m": 6.0
+    },
+    {
+      "area_id": "AREA-MAINTENANCE",
+      "name": "Maintenance Room",
+      "centre": {
+        "x_m": 10.0,
+        "y_m": 12.0
+      },
+      "width_m": 10.0,
+      "depth_m": 4.0
+    }
+  ],
+  "machines": [
+    {
+      "asset_id": "CNC-01",
+      "type": "CNC",
+      "area_id": "AREA-MACHINING",
+      "position": {
+        "x_m": 1.0,
+        "y_m": 4.0
+      },
+      "heading_deg": 0.0,
+      "service_point": {
+        "x_m": 1.0,
+        "y_m": 6.0
+      },
+      "components": [
+        "SPINDLE",
+        "BEARING",
+        "COOLING_SYSTEM"
+      ],
+      "cycle": [
+        {
+          "name": "LOAD",
+          "duration_s": 3.0
+        },
+        {
+          "name": "ROUGH",
+          "duration_s": 20.0
+        },
+        {
+          "name": "FINISH",
+          "duration_s": 14.0
+        },
+        {
+          "name": "UNLOAD",
+          "duration_s": 3.0
+        }
+      ]
+    },
+    {
+      "asset_id": "CNC-02",
+      "type": "CNC",
+      "area_id": "AREA-MACHINING",
+      "position": {
+        "x_m": 4.0,
+        "y_m": 4.0
+      },
+      "heading_deg": 0.0,
+      "service_point": {
+        "x_m": 4.0,
+        "y_m": 6.0
+      },
+      "components": [
+        "SPINDLE",
+        "BEARING",
+        "COOLING_SYSTEM"
+      ],
+      "cycle": [
+        {
+          "name": "LOAD",
+          "duration_s": 3.0
+        },
+        {
+          "name": "ROUGH",
+          "duration_s": 20.0
+        },
+        {
+          "name": "FINISH",
+          "duration_s": 14.0
+        },
+        {
+          "name": "UNLOAD",
+          "duration_s": 3.0
+        }
+      ]
+    },
+    {
+      "asset_id": "CNC-03",
+      "type": "CNC",
+      "area_id": "AREA-MACHINING",
+      "position": {
+        "x_m": 7.0,
+        "y_m": 4.0
+      },
+      "heading_deg": 0.0,
+      "service_point": {
+        "x_m": 7.0,
+        "y_m": 6.0
+      },
+      "components": [
+        "SPINDLE",
+        "BEARING",
+        "COOLING_SYSTEM"
+      ],
+      "cycle": [
+        {
+          "name": "LOAD",
+          "duration_s": 3.0
+        },
+        {
+          "name": "ROUGH",
+          "duration_s": 20.0
+        },
+        {
+          "name": "FINISH",
+          "duration_s": 14.0
+        },
+        {
+          "name": "UNLOAD",
+          "duration_s": 3.0
+        }
+      ]
+    },
+    {
+      "asset_id": "CNC-04",
+      "type": "CNC",
+      "area_id": "AREA-MACHINING",
+      "position": {
+        "x_m": 10.0,
+        "y_m": 4.0
+      },
+      "heading_deg": 0.0,
+      "service_point": {
+        "x_m": 10.0,
+        "y_m": 6.0
+      },
+      "components": [
+        "SPINDLE",
+        "BEARING",
+        "COOLING_SYSTEM"
+      ],
+      "cycle": [
+        {
+          "name": "LOAD",
+          "duration_s": 3.0
+        },
+        {
+          "name": "ROUGH",
+          "duration_s": 20.0
+        },
+        {
+          "name": "FINISH",
+          "duration_s": 14.0
+        },
+        {
+          "name": "UNLOAD",
+          "duration_s": 3.0
+        }
+      ]
+    },
+    {
+      "asset_id": "CNC-05",
+      "type": "CNC",
+      "area_id": "AREA-MACHINING",
+      "position": {
+        "x_m": 13.0,
+        "y_m": 4.0
+      },
+      "heading_deg": 0.0,
+      "service_point": {
+        "x_m": 13.0,
+        "y_m": 6.0
+      },
+      "components": [
+        "SPINDLE",
+        "BEARING",
+        "COOLING_SYSTEM"
+      ],
+      "cycle": [
+        {
+          "name": "LOAD",
+          "duration_s": 3.0
+        },
+        {
+          "name": "ROUGH",
+          "duration_s": 20.0
+        },
+        {
+          "name": "FINISH",
+          "duration_s": 14.0
+        },
+        {
+          "name": "UNLOAD",
+          "duration_s": 3.0
+        }
+      ]
+    },
+    {
+      "asset_id": "CONV-01",
+      "type": "CONVEYOR",
+      "area_id": "AREA-TRANSFER",
+      "position": {
+        "x_m": 8.5,
+        "y_m": 0.0
+      },
+      "heading_deg": 0.0,
+      "service_point": {
+        "x_m": 16.0,
+        "y_m": 1.2
+      },
+      "components": [
+        "DRIVE_MOTOR",
+        "BELT"
+      ],
+      "cycle": []
+    },
+    {
+      "asset_id": "ROBOT-01",
+      "type": "ROBOT",
+      "area_id": "AREA-ASSEMBLY",
+      "position": {
+        "x_m": 22.0,
+        "y_m": 1.6
+      },
+      "heading_deg": 0.0,
+      "service_point": {
+        "x_m": 21.2,
+        "y_m": 2.8
+      },
+      "components": [
+        "SERVO_MOTOR",
+        "GEARBOX"
+      ],
+      "cycle": [
+        {
+          "name": "APPROACH",
+          "duration_s": 2.0
+        },
+        {
+          "name": "PICK",
+          "duration_s": 2.0
+        },
+        {
+          "name": "TRANSFER",
+          "duration_s": 3.0
+        },
+        {
+          "name": "ASSEMBLE",
+          "duration_s": 6.0
+        },
+        {
+          "name": "PLACE",
+          "duration_s": 3.0
+        },
+        {
+          "name": "RETURN",
+          "duration_s": 2.0
+        }
+      ]
+    },
+    {
+      "asset_id": "ROBOT-02",
+      "type": "ROBOT",
+      "area_id": "AREA-ASSEMBLY",
+      "position": {
+        "x_m": 25.0,
+        "y_m": 1.6
+      },
+      "heading_deg": 0.0,
+      "service_point": {
+        "x_m": 24.2,
+        "y_m": 2.8
+      },
+      "components": [
+        "SERVO_MOTOR",
+        "GEARBOX"
+      ],
+      "cycle": [
+        {
+          "name": "APPROACH",
+          "duration_s": 2.0
+        },
+        {
+          "name": "PICK",
+          "duration_s": 2.0
+        },
+        {
+          "name": "TRANSFER",
+          "duration_s": 3.0
+        },
+        {
+          "name": "ASSEMBLE",
+          "duration_s": 6.0
+        },
+        {
+          "name": "PLACE",
+          "duration_s": 3.0
+        },
+        {
+          "name": "RETURN",
+          "duration_s": 2.0
+        }
+      ]
+    },
+    {
+      "asset_id": "ROBOT-03",
+      "type": "ROBOT",
+      "area_id": "AREA-ASSEMBLY",
+      "position": {
+        "x_m": 28.0,
+        "y_m": 1.6
+      },
+      "heading_deg": 0.0,
+      "service_point": {
+        "x_m": 27.2,
+        "y_m": 2.8
+      },
+      "components": [
+        "SERVO_MOTOR",
+        "GEARBOX"
+      ],
+      "cycle": [
+        {
+          "name": "APPROACH",
+          "duration_s": 2.0
+        },
+        {
+          "name": "PICK",
+          "duration_s": 2.0
+        },
+        {
+          "name": "TRANSFER",
+          "duration_s": 3.0
+        },
+        {
+          "name": "ASSEMBLE",
+          "duration_s": 6.0
+        },
+        {
+          "name": "PLACE",
+          "duration_s": 3.0
+        },
+        {
+          "name": "RETURN",
+          "duration_s": 2.0
+        }
+      ]
+    },
+    {
+      "asset_id": "CONV-02",
+      "type": "CONVEYOR",
+      "area_id": "AREA-ASSEMBLY",
+      "position": {
+        "x_m": 27.5,
+        "y_m": 4.0
+      },
+      "heading_deg": 0.0,
+      "service_point": {
+        "x_m": 27.5,
+        "y_m": 5.2
+      },
+      "components": [
+        "DRIVE_MOTOR",
+        "BELT"
+      ],
+      "cycle": []
+    }
+  ],
+  "conveyors": [
+    {
+      "asset_id": "CONV-01",
+      "start": {
+        "x_m": 0.0,
+        "y_m": 0.0
+      },
+      "end": {
+        "x_m": 17.0,
+        "y_m": 0.0
+      },
+      "length_m": 17.0,
+      "nominal_speed_m_s": 0.6,
+      "infeeds": [
+        {
+          "from_asset_id": "CNC-01",
+          "at_m": 1.0
+        },
+        {
+          "from_asset_id": "CNC-02",
+          "at_m": 4.0
+        },
+        {
+          "from_asset_id": "CNC-03",
+          "at_m": 7.0
+        },
+        {
+          "from_asset_id": "CNC-04",
+          "at_m": 10.0
+        },
+        {
+          "from_asset_id": "CNC-05",
+          "at_m": 13.0
+        }
+      ],
+      "discharge_to": "ASSEMBLY-BUFFER"
+    },
+    {
+      "asset_id": "CONV-02",
+      "start": {
+        "x_m": 21.0,
+        "y_m": 4.0
+      },
+      "end": {
+        "x_m": 34.0,
+        "y_m": 4.0
+      },
+      "length_m": 13.0,
+      "nominal_speed_m_s": 0.6,
+      "infeeds": [
+        {
+          "from_asset_id": "ROBOT-01",
+          "at_m": 1.0
+        },
+        {
+          "from_asset_id": "ROBOT-02",
+          "at_m": 4.0
+        },
+        {
+          "from_asset_id": "ROBOT-03",
+          "at_m": 7.0
+        }
+      ],
+      "discharge_to": "FINISHED-GOODS"
+    }
+  ],
+  "buffers": [
+    {
+      "buffer_id": "RAW-BUFFER",
+      "capacity": 12,
+      "anchor_id": "AREA-RAW",
+      "position": {
+        "x_m": -4.0,
+        "y_m": 4.0
+      }
+    },
+    {
+      "buffer_id": "ASSEMBLY-BUFFER",
+      "capacity": 6,
+      "anchor_id": "CONV-01",
+      "position": {
+        "x_m": 17.0,
+        "y_m": 0.0
+      }
+    },
+    {
+      "buffer_id": "CNC-01-OUT",
+      "capacity": 2,
+      "anchor_id": "CNC-01",
+      "position": {
+        "x_m": 1.0,
+        "y_m": 4.0
+      }
+    },
+    {
+      "buffer_id": "CNC-02-OUT",
+      "capacity": 2,
+      "anchor_id": "CNC-02",
+      "position": {
+        "x_m": 4.0,
+        "y_m": 4.0
+      }
+    },
+    {
+      "buffer_id": "CNC-03-OUT",
+      "capacity": 2,
+      "anchor_id": "CNC-03",
+      "position": {
+        "x_m": 7.0,
+        "y_m": 4.0
+      }
+    },
+    {
+      "buffer_id": "CNC-04-OUT",
+      "capacity": 2,
+      "anchor_id": "CNC-04",
+      "position": {
+        "x_m": 10.0,
+        "y_m": 4.0
+      }
+    },
+    {
+      "buffer_id": "CNC-05-OUT",
+      "capacity": 2,
+      "anchor_id": "CNC-05",
+      "position": {
+        "x_m": 13.0,
+        "y_m": 4.0
+      }
+    },
+    {
+      "buffer_id": "ROBOT-01-OUT",
+      "capacity": 1,
+      "anchor_id": "ROBOT-01",
+      "position": {
+        "x_m": 22.0,
+        "y_m": 1.6
+      }
+    },
+    {
+      "buffer_id": "ROBOT-02-OUT",
+      "capacity": 1,
+      "anchor_id": "ROBOT-02",
+      "position": {
+        "x_m": 25.0,
+        "y_m": 1.6
+      }
+    },
+    {
+      "buffer_id": "ROBOT-03-OUT",
+      "capacity": 1,
+      "anchor_id": "ROBOT-03",
+      "position": {
+        "x_m": 28.0,
+        "y_m": 1.6
+      }
+    }
+  ],
+  "sensors": [
+    {
+      "sensor_id": "CNC-01-TEMP",
+      "asset_id": "CNC-01",
+      "kind": "temperature",
+      "unit": "°C",
+      "warning_limit": 85.0,
+      "critical_limit": 95.0
+    },
+    {
+      "sensor_id": "CNC-01-VIB",
+      "asset_id": "CNC-01",
+      "kind": "vibration",
+      "unit": "mm/s RMS",
+      "warning_limit": 4.5,
+      "critical_limit": 7.1
+    },
+    {
+      "sensor_id": "CNC-02-TEMP",
+      "asset_id": "CNC-02",
+      "kind": "temperature",
+      "unit": "°C",
+      "warning_limit": 85.0,
+      "critical_limit": 95.0
+    },
+    {
+      "sensor_id": "CNC-02-VIB",
+      "asset_id": "CNC-02",
+      "kind": "vibration",
+      "unit": "mm/s RMS",
+      "warning_limit": 4.5,
+      "critical_limit": 7.1
+    },
+    {
+      "sensor_id": "CNC-03-TEMP",
+      "asset_id": "CNC-03",
+      "kind": "temperature",
+      "unit": "°C",
+      "warning_limit": 85.0,
+      "critical_limit": 95.0
+    },
+    {
+      "sensor_id": "CNC-03-VIB",
+      "asset_id": "CNC-03",
+      "kind": "vibration",
+      "unit": "mm/s RMS",
+      "warning_limit": 4.5,
+      "critical_limit": 7.1
+    },
+    {
+      "sensor_id": "CNC-04-TEMP",
+      "asset_id": "CNC-04",
+      "kind": "temperature",
+      "unit": "°C",
+      "warning_limit": 85.0,
+      "critical_limit": 95.0
+    },
+    {
+      "sensor_id": "CNC-04-VIB",
+      "asset_id": "CNC-04",
+      "kind": "vibration",
+      "unit": "mm/s RMS",
+      "warning_limit": 4.5,
+      "critical_limit": 7.1
+    },
+    {
+      "sensor_id": "CNC-05-TEMP",
+      "asset_id": "CNC-05",
+      "kind": "temperature",
+      "unit": "°C",
+      "warning_limit": 85.0,
+      "critical_limit": 95.0
+    },
+    {
+      "sensor_id": "CNC-05-VIB",
+      "asset_id": "CNC-05",
+      "kind": "vibration",
+      "unit": "mm/s RMS",
+      "warning_limit": 4.5,
+      "critical_limit": 7.1
+    },
+    {
+      "sensor_id": "CONV-01-SPEED",
+      "asset_id": "CONV-01",
+      "kind": "belt_speed",
+      "unit": "m/s",
+      "warning_limit": null,
+      "critical_limit": null
+    },
+    {
+      "sensor_id": "CONV-01-CURRENT",
+      "asset_id": "CONV-01",
+      "kind": "motor_current",
+      "unit": "A",
+      "warning_limit": null,
+      "critical_limit": null
+    },
+    {
+      "sensor_id": "ROBOT-01-TEMP",
+      "asset_id": "ROBOT-01",
+      "kind": "temperature",
+      "unit": "°C",
+      "warning_limit": 70.0,
+      "critical_limit": 80.0
+    },
+    {
+      "sensor_id": "ROBOT-01-CURRENT",
+      "asset_id": "ROBOT-01",
+      "kind": "motor_current",
+      "unit": "A",
+      "warning_limit": null,
+      "critical_limit": null
+    },
+    {
+      "sensor_id": "ROBOT-02-TEMP",
+      "asset_id": "ROBOT-02",
+      "kind": "temperature",
+      "unit": "°C",
+      "warning_limit": 70.0,
+      "critical_limit": 80.0
+    },
+    {
+      "sensor_id": "ROBOT-02-CURRENT",
+      "asset_id": "ROBOT-02",
+      "kind": "motor_current",
+      "unit": "A",
+      "warning_limit": null,
+      "critical_limit": null
+    },
+    {
+      "sensor_id": "ROBOT-03-TEMP",
+      "asset_id": "ROBOT-03",
+      "kind": "temperature",
+      "unit": "°C",
+      "warning_limit": 70.0,
+      "critical_limit": 80.0
+    },
+    {
+      "sensor_id": "ROBOT-03-CURRENT",
+      "asset_id": "ROBOT-03",
+      "kind": "motor_current",
+      "unit": "A",
+      "warning_limit": null,
+      "critical_limit": null
+    },
+    {
+      "sensor_id": "CONV-02-SPEED",
+      "asset_id": "CONV-02",
+      "kind": "belt_speed",
+      "unit": "m/s",
+      "warning_limit": null,
+      "critical_limit": null
+    },
+    {
+      "sensor_id": "CONV-02-CURRENT",
+      "asset_id": "CONV-02",
+      "kind": "motor_current",
+      "unit": "A",
+      "warning_limit": null,
+      "critical_limit": null
+    }
+  ],
+  "engineers": [
+    {
+      "engineer_id": "ENG-AHMED",
+      "name": "Ahmed",
+      "skills": [
+        "cnc",
+        "cooling",
+        "spindle"
+      ],
+      "responsible_for": [
+        "CNC-01",
+        "CNC-02",
+        "CNC-03"
+      ],
+      "home": {
+        "x_m": 8.0,
+        "y_m": 12.0
+      }
+    },
+    {
+      "engineer_id": "ENG-OMAR",
+      "name": "Omar",
+      "skills": [
+        "mechanical",
+        "conveyors",
+        "cnc"
+      ],
+      "responsible_for": [
+        "CNC-04",
+        "CNC-05",
+        "CONV-01",
+        "CONV-02"
+      ],
+      "home": {
+        "x_m": 10.0,
+        "y_m": 12.0
+      }
+    },
+    {
+      "engineer_id": "ENG-SARA",
+      "name": "Sara",
+      "skills": [
+        "robotics",
+        "electrical"
+      ],
+      "responsible_for": [
+        "ROBOT-01",
+        "ROBOT-02",
+        "ROBOT-03"
+      ],
+      "home": {
+        "x_m": 12.0,
+        "y_m": 12.0
+      }
+    }
+  ]
+}

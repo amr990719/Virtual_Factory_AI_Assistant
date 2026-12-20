@@ -4,16 +4,28 @@ A **simulation-backed digital twin prototype**: a small factory with 5 CNC machi
 
 Its physics and thresholds are illustrative. They are not calibrated for real industrial equipment. The twin uses the same equations as the simulated plant, which makes its job easier than it would be in a real factory.
 
-**Status: Milestone 2 of 6.** The plant and the twin work together, without a user interface. The databases, API, Unity application and AI assistant don't exist yet. See the [plan](docs/plan.md).
+**Status: Milestone 3 of 6.** The plant and the twin run in a backend with databases, a knowledge graph and a live API. The Unity application and the AI assistant don't exist yet. See the [plan](docs/plan.md).
 
 ## Quickstart
 
-You need [uv](https://docs.astral.sh/uv/). It installs Python 3.12 if necessary. The commands are the same in PowerShell and Bash.
+With Docker, in PowerShell or Bash:
+
+```
+cd deployment
+cp .env.example .env
+docker compose up --build
+```
+
+This starts the factory, PostgreSQL and Neo4j. Open `http://127.0.0.1:8000/docs` to try the API, or follow [operations.md](docs/operations.md), which also explains the settings and what happens when something fails.
+
+### Without Docker
+
+The simulation also runs alone. You need [uv](https://docs.astral.sh/uv/). It installs Python 3.12 if necessary. The commands are the same in PowerShell and Bash.
 
 ```
 cd backend
 uv sync
-uv run pytest
+uv run pytest -n auto -m "not integration"
 uv run factory-sim list
 uv run factory-sim run cooling_failure --out runs/demo
 ```
@@ -32,7 +44,9 @@ Two runs with the same scenario, seed and configuration have the same outcome di
 
 To measure how well the twin detects faults, run `uv run python ../eval/twin_evaluation.py`. It takes about 10 minutes (less with `--seeds 20`) and writes the [report](eval/reports/twin.md).
 
-## Architecture (target)
+## Architecture
+
+Unity and the AI assistant come in later milestones.
 
 ```mermaid
 flowchart LR
@@ -52,6 +66,9 @@ flowchart LR
 ## Documentation
 
 - [Plan, status and tools](docs/plan.md)
+- [Running the backend](docs/operations.md): settings, failures, retention, development
+- [JSON contract](docs/contract/README.md): REST, live updates, schemas and examples
+- [Knowledge graph](docs/graph-schema.md)
 - [Plant equations, units and calibration](docs/plant-model.md)
 - [What the twin detects and how it reacts](docs/twin-policy.md)
 - [Twin evaluation](eval/reports/twin.md)
