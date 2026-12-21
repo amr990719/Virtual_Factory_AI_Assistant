@@ -19,7 +19,7 @@ The full requirements are in [Spec.md](../Spec.md). Work stops after each milest
 
 ## Open points
 
-- The assistant's LLM mode has only run with scripted providers. It needs a model endpoint from the owner: a key, or a local model. Then `uv run python ../eval/ai_evaluation.py --live` measures it.
+- The assistant's LLM mode has been measured with one real model, Qwen3 32B on Amazon Bedrock: templates work, generated queries don't. A stronger model hasn't been tried. With this one, generated queries should be switched off.
 - No shipped scenario enables the autonomous failure schedule yet. It is tested, but only through test configurations.
 - A dispatched engineer can't be recalled before the inspection ends, even when the fault clears by itself.
 

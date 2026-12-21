@@ -95,9 +95,15 @@ Plan fields:
 - reference: NAMED if asset_ids is filled; SELECTED for "this machine" or "the selected one";
   PREVIOUS for "it" or another reference to the conversation; otherwise NONE.
 - window_s: seconds of simulated time for "the last N minutes", 10 to 3600, else null.
-- cypher: the query for kind generated_cypher, else null.
+- cypher: null, unless kind is generated_cypher. Every intent has the server's own query,
+  so a template plan never carries one.
 A question that only names an asset ("And CNC-02?", or the answer to "Which asset do you
 mean?") repeats the intent of the latest earlier question.
+A question about an asset that it doesn't identify is still a template with its intent, and
+reference PREVIOUS or NONE: the server then asks the user which asset. It isn't unsupported.
+A template answers what its description says and nothing more. If the question asks for
+something else, such as a count, a list filtered by a property, or how things are related,
+a template is the wrong plan.
 Questions about the future, opinions, or anything outside this factory are unsupported.
 {cypher}Answer with the JSON object only."""
 
@@ -217,6 +223,12 @@ def parse_plan(message: dict[str, Any], finish_reason: str | None) -> QueryPlan:
         raise InvalidPlan("the plan isn't an object")
     if isinstance(data.get("intent"), str) and data["intent"] not in Intent.__members__:
         raise InvalidPlan("unknown intent")
+    # Models often fill a field that the plan's kind doesn't use. It would never run: a template
+    # has the server's own queries, and nothing else reads an intent. So it is dropped.
+    if data.get("kind") != "generated_cypher" and "cypher" in data:
+        data["cypher"] = None
+    if data.get("kind") in ("generated_cypher", "unsupported") and "intent" in data:
+        data["intent"] = None
     try:
         return QueryPlan.model_validate(data)
     except ValidationError as error:

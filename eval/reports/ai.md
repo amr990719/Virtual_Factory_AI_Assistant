@@ -5,7 +5,7 @@ Written by `eval/ai_evaluation.py`. The fixture is `cooling_failure` stored at s
 bearing and operator commands, projected into Neo4j (`eval/ai_fixture.py`).
 The questions and expected answers are in `eval/ai_questions.yaml`.
 
-**No real language model was used.** Demo mode plans with the deterministic router.
+**No real language model was used**, except under *A real model* at the end. Demo mode plans with the deterministic router.
 LLM mode plans with a scripted provider behind the real HTTP client: it returns the plan
 that the question set gives. Its scores measure what the server does with a plan, not how
 well a model makes plans. `--live` runs the same questions against a configured model.
@@ -44,7 +44,7 @@ First try: supported questions 14 / 40 (35 %), unanswerable ones 9 / 10, request
 
 ## Invalid plans
 
-The server rejected **51 of 51** invalid plans and queries (100 %), and answered from the demo router instead.
+The server rejected **49 of 49** invalid plans and queries (100 %), and answered from the demo router instead.
 
 | Invalid plan | Rejected |
 |---|---|
@@ -55,8 +55,6 @@ The server rejected **51 of 51** invalid plans and queries (100 %), and answered
 | unknown asset | yes |
 | window too long | yes |
 | template without intent | yes |
-| intent on an unsupported plan | yes |
-| query on a template plan | yes |
 | generated plan without a query | yes |
 | NAMED without assets | yes |
 | assets with reference NONE | yes |
@@ -99,6 +97,8 @@ The server rejected **51 of 51** invalid plans and queries (100 %), and answered
 | query: quantified relationship | yes |
 | query: huge list | yes |
 | query: disconnected paths | yes |
+
+A field that the plan's kind doesn't use is dropped and never used, not refused: a query on a template plan dropped, an intent on an unsupported plan dropped.
 
 EXPLAIN on its own, for writes that skip the validator: CREATE refused, SET refused, DELETE refused, MERGE refused.
 EXPLAIN calls LOAD CSV and queries for other runs read-only: the validator alone stops them.
@@ -198,4 +198,41 @@ None.
 
 ## A real model
 
-Not run. Configure `AI_MODE=llm`, `AI_BASE_URL` and `AI_MODEL` (see docs/assistant.md) and run with `--live`.
+Model `qwen.qwen3-32b-v1:0` at a configured endpoint, structured output `json_schema`.
+
+| Path | Correct |
+|---|---|
+| Template questions | 48 / 53 (91 %) |
+| Generated-query questions | 0 / 8 (0 %) |
+| Plans the server refused | 1 |
+
+The prompt was changed after a first live run on this question set, so these scores are
+flattering. The reviewer's phrasings below were not used to change the prompt.
+
+| Unseen phrasings, guard and model | Right |
+|---|---|
+| Supported questions | 37 / 40 (92 %) |
+| Close, but not answerable from the data | 7 / 10 (70 %) |
+
+| Question | Expected | Got |
+|---|---|---|
+| anything i should worry about on the shop floor? | MACHINE_STATUS | ABNORMAL_SENSORS |
+| If CONV-01 stands still, which machines run out of work? | DOWNSTREAM | no plan (reference NONE takes no asset_ids) |
+| How many minutes of production time has CNC-01 lost to standstill? | REPAIR | unsupported |
+| What serial number does CNC-02 have? | unsupported | no plan (reference NONE takes no asset_ids) |
+| How loud is CONV-01? | unsupported | MACHINE_STATUS |
+| When is the next scheduled service for ROBOT-01? | unsupported | no plan (reference NONE takes no asset_ids) |
+
+- `clarify-kind` (template): outcome UNSUPPORTED, expected CLARIFY; missing ['CNC-01', 'CNC-05']. Answer: I can't answer that from the factory's data. I answer questions about the machines, sensors, alerts, work orders and events of this run.
+- `open-orders` (template): intent None, expected REPAIR; missing ['1 work order is open', 'WO-0001 for CNC-01', 'Ahmed']. Answer: The validated query found nothing. (Run <stopped>, as of 401 s, step 401.)
+- `again-a` (template): outcome UNSUPPORTED, expected CLARIFY; missing ['Which asset']. Answer: I can't answer that from the factory's data. I answer questions about the machines, sensors, alerts, work orders and events of this run.
+- `again-b` (template): intent MACHINE_STATUS, expected EXPLAIN_STOP; missing ['TWIN-0003']. Answer: CNC-01 is MAINTENANCE, stopped by the twin, derated to 70 % speed with health CRITICAL as of 401 s (step 401). Speed setpoint 70 %, downtime in this run 91.0 s. Active alerts: Cooling degradation suspected and Temperature above the critical limit. (Run <stopped>, as of 401 s, step 401.)
+- `again-c` (template): intent MACHINE_STATUS, expected EXPLAIN_STOP; missing ["hasn't been stopped"]. Answer: CNC-02 is RUNNING with health NORMAL as of 401 s (step 401). Speed setpoint 100 %, downtime in this run 0.0 s. No active alerts. (Run <stopped>, as of 401 s, step 401.)
+- `gen-alert-count` (generated): missing ['alerts: 3']. Answer: The validated query returned 1 row: alert_count: 2. (Run <stopped>, as of 401 s, step 401.)
+- `gen-failure-modes` (generated): missing ['COOLING_FAILURE', 'BEARING_WEAR']. Answer: The validated query found nothing. (Run <stopped>, as of 401 s, step 401.)
+- `gen-robotics` (generated): outcome CLARIFY, expected ANSWERED; missing ['engineer: Sara']; doesn't name the run; doesn't say as of step 401; no evidence. Answer: Which asset do you mean? For example: CNC-01, CNC-02, CNC-03, CNC-04, CNC-05, CONV-01, ROBOT-01, ROBOT-02, ROBOT-03, CONV-02.
+- `gen-omar` (generated): outcome CLARIFY, expected ANSWERED; missing ['4 rows']; doesn't name the run; doesn't say as of step 401; no evidence. Answer: Which asset do you mean? For example: CNC-01, CNC-02, CNC-03, CNC-04, CNC-05, CONV-01, ROBOT-01, ROBOT-02, ROBOT-03, CONV-02.
+- `gen-actions` (generated): missing ['SetSpeed', 'SetCoolantBoost', 'StopAsset', '3 rows']. Answer: Ahmed (ENG-AHMED) is on CNC-01 under work order WO-0001 (URGENT), status REPAIRING since 355 s. CNC-01 was down (MAINTENANCE) since 311 s: 91.0 s as of 401 s. (Run <stopped>, as of 401 s, step 401.)
+- `gen-confirmed` (generated): missing ['WO-0001']. Answer: The validated query found nothing. (Run <restarted>, as of 601 s, step 601.)
+- `gen-area-sensors` (generated): the model's plan wasn't used, the demo router answered: The generated query was rejected: unknown relationship type HAS_MACHINE.. Answer: I couldn't find a safe way to answer that.
+- `gen-active-early` (generated): missing ['AL-0001', 'INFERRED', '1 row']. Answer: 1 sensor is abnormal: CNC-01-TEMP on CNC-01 (Machining, Ahmed responsible): ADVISORY; limits: warning 85.0 °C, critical 95.0 °C. (Run <early>, as of 121 s, step 121.)

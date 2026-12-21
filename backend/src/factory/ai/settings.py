@@ -12,6 +12,7 @@ class AiSettings(BaseSettings):
         env_ignore_empty=True,
         frozen=True,
         hide_input_in_errors=True,  # it would print the key
+        str_strip_whitespace=True,  # "AI_MODEL= name" in a .env file
     )
 
     # demo: the deterministic router. llm: a model plans, the demo router is the fallback.

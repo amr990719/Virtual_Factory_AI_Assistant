@@ -82,9 +82,27 @@ A separate reviewing agent looked twice. The first round found 7 serious and 12 
 5. "Which machines were down in the last ten minutes?" was answered with the present state, without saying so.
 6. In Unity, an answer that arrived after a new run had started brought the old conversation back.
 
+### A real model (2026-12-22)
+
+Qwen3 32B (`qwen.qwen3-32b-v1:0`) on Amazon Bedrock, through its OpenAI-compatible Chat Completions endpoint with strict `json_schema` output, measured with `ai_evaluation.py --live`. Each request took about a second.
+
+| Run | Template questions | Generated queries | Plans refused |
+|---|---|---|---|
+| As delivered | 2 / 53 | 0 / 8 | 60 of 61 |
+| Fields that a plan's kind doesn't use dropped | 48 / 53 | 0 / 8 | 0 |
+| Two rules added to the prompt, first run | 47 / 53 | 1 / 8 | 1 |
+| The same, second run (in the report) | 48 / 53 | 0 / 8 | 1 |
+
+- **Every plan was refused at first.** The model writes a query into every template plan, and an intent into unsupported ones. The server refused those plans, so the demo router answered everything. Neither field is ever used, so the server now drops them (ADR 0017). The checks in `check_plan` stay as strict as before.
+- **The prompt was then changed using this question set**, so its live scores are flattering. The reviewer's 60 phrasings were not used for this, and they scored 37 / 40 supported and 7 / 10 unanswerable in both runs. The misses differed a little between runs: a status question planned as a sensor question, lost production time not taken for a repair question, an unanswerable question planned with the closest intent, and asset IDs with reference NONE, which the server refuses.
+- **Generated queries don't work with this model.** It mostly chose a template that answers part of the question. Its own queries used a relationship that doesn't exist, found nothing, or found the wrong thing: "How many alerts has CNC-01 had?" got 2, the right answer is 3. The answer shows the query and its rows, but the count itself is wrong. With this model, `AI_ALLOW_GENERATED_CYPHER=false` is safer.
+- **Follow-ups are weaker than with the router.** A question that names no asset ("Is the CNC ok?") was sometimes called unsupported instead of asking which asset was meant, and "CNC-01" given as the answer then lost the earlier question's intent.
+- About 290 requests in all. A request sent about 1,300 to 1,500 input tokens, most of them read from Bedrock's prompt cache, and got 40 to 180 output tokens back.
+- One new test, and three deliberate bugs in the new code, which the tests catch. 626 backend tests pass.
+
 ### Not verified
 
-- **How well a real model plans.** `uv run python ../eval/ai_evaluation.py --live` measures it once an endpoint is configured. Its code path has run only against scripted providers.
+- A stronger model, `bedrock-mantle` (which AWS recommends for new Chat Completions work) and `json_object` output.
 - Ollama, `host.docker.internal` on Linux, and a separate Neo4j Enterprise login for generated queries.
 - The Windows application was not built again since Milestone 4, so it doesn't have the assistant yet.
 - Questions in other languages than English.

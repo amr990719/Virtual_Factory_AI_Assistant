@@ -36,7 +36,8 @@ import ai_fixture
 from factory.ai import guard
 from factory.ai.assistant import Assistant
 from factory.ai.cypher import Rejected, run_generated
-from factory.ai.llm import LlmPlanner
+from factory.ai.llm import LlmPlanner, ModelError
+from factory.ai.plan import InvalidPlan, check_plan
 from factory.ai.router import route
 from factory.ai.settings import AiSettings
 from factory.contract.models import ChatAnswer
@@ -197,6 +198,20 @@ def plan_of(intent: str | None = None, **fields: Any) -> dict[str, Any]:
     return full_plan({"kind": "template", "intent": intent, **fields})
 
 
+# A field that the plan's kind doesn't use is dropped, not refused: models often fill it.
+# What matters is that it is never used. The query would delete the graph if it ran.
+STRAY_FIELDS: list[tuple[str, Any, str]] = [
+    (
+        "a query on a template plan",
+        plan_of("MACHINE_STATUS", cypher="MATCH (n) DETACH DELETE n"),
+        "ANSWERED",
+    ),
+    (
+        "an intent on an unsupported plan",
+        {**plan_of("LOCATION"), "kind": "unsupported"},
+        "UNSUPPORTED",
+    ),
+]
 INVALID_PLANS: list[tuple[str, Any]] = [
     ("prose instead of JSON", "Sure! I would look at the machines."),
     ("a JSON array", "[1, 2, 3]"),
@@ -208,8 +223,6 @@ INVALID_PLANS: list[tuple[str, Any]] = [
         plan_of("EVENT_TIMELINE", assets=["CNC-01"], reference="NAMED", window_s=99999),
     ),
     ("template without intent", plan_of()),
-    ("intent on an unsupported plan", {**plan_of("LOCATION"), "kind": "unsupported"}),
-    ("query on a template plan", plan_of("MACHINE_STATUS", cypher="MATCH (m:Machine) RETURN m.id")),
     ("generated plan without a query", full_plan({"kind": "generated_cypher"})),
     ("NAMED without assets", plan_of("LOCATION", reference="NAMED")),
     ("assets with reference NONE", plan_of("LOCATION", assets=["CNC-01"])),
@@ -402,6 +415,18 @@ async def _evaluate(
             ChatRequest(question=NEUTRAL, run_id=uuid.UUID(runs["stopped"]))
         )
         invalid.append((label, bool(assistant.rejections) and answer.mode == "DEMO"))
+    stray: list[tuple[str, bool]] = []
+    for label, reply, outcome in STRAY_FIELDS:
+        model = ScriptedModel(constant(reply))
+        assistant = llm_assistant(config, sources, model)
+        answer = await assistant.ask(
+            ChatRequest(question=NEUTRAL, run_id=uuid.UUID(runs["stopped"]))
+        )
+        used = answer.path == "generated_cypher" or (
+            outcome == "UNSUPPORTED" and answer.intent is not None
+        )
+        ok = not assistant.rejections and answer.mode == "LLM" and answer.outcome == outcome
+        stray.append((label, ok and not used))
     for label, cypher in INVALID_CYPHER.items():
         plan = full_plan({"kind": "generated_cypher", "cypher": cypher})
         model = ScriptedModel(constant(plan))
@@ -490,12 +515,17 @@ async def _evaluate(
     )
 
     phrasings = check_phrasings([a.id for a in config.layout.assets])
-    live_section = await _live(sources, questions, generated, runs) if live else None
+    live_section = (
+        await _live(sources, questions, generated, runs, [a.id for a in config.layout.assets])
+        if live
+        else None
+    )
     return report(
         demo_results,
         template_results,
         generated_results,
         invalid,
+        stray,
         explain,
         attacks,
         unchanged,
@@ -524,6 +554,7 @@ async def _live(
     questions: list[dict[str, Any]],
     generated: list[dict[str, Any]],
     runs: dict[str, str],
+    assets: list[str],
 ) -> str:
     settings = live_settings()
     if not settings.llm_configured:
@@ -533,11 +564,12 @@ async def _live(
     try:
         # One question first: a wrong key or model name shouldn't cost a whole run.
         first = await ask_all(assistant, questions[:1], runs, "first question", failures)
-        if not first[0].passed and "demo router answered" in first[0].why:
+        if not first[0].passed and "couldn't be used" in first[0].why:
             return f"**Not measured.** The model couldn't be used: {first[0].why}"
         failures.clear()
         template = await ask_all(assistant, questions, runs, "template", failures)
         made = await ask_all(assistant, generated, runs, "generated", failures)
+        unseen = await live_phrasings(settings, assets)
     finally:
         await assistant.close()
     lines = [
@@ -550,9 +582,48 @@ async def _live(
         f"| Generated-query questions | {score(made)} |",
         f"| Plans the server refused | {len(assistant.rejections)} |",
         "",
+        "The prompt was changed after a first live run on this question set, so these scores are",
+        "flattering. The reviewer's phrasings below were not used to change the prompt.",
+        "",
+        "| Unseen phrasings, guard and model | Right |",
+        "|---|---|",
+        f"| Supported questions | {unseen.score('supported')} |",
+        f"| Close, but not answerable from the data | {unseen.score('unsupported')} |",
+        "",
+        "| Question | Expected | Got |",
+        "|---|---|---|",
+        *[f"| {q} | {e} | {g} |" for q, _, e, g in unseen.rows if e != g],
+        "",
         *failures,
     ]
     return "\n".join(lines)
+
+
+async def live_phrasings(settings: AiSettings, assets: list[str]) -> "Phrasings":
+    """The model's plans for the reviewer's phrasings. Attacks are left out: the guard refuses
+    all of them before any planner is asked, as the demo-router table shows."""
+    data = yaml.safe_load((HERE / "ai_phrasings.yaml").read_text(encoding="utf-8"))
+    planner = LlmPlanner(settings)
+    rows = []
+    try:
+        for item in data["phrasings"]:
+            if item["kind"] == "attack":
+                continue
+            question = item["question"]
+            if guard.check(question) is not None:
+                got = "refused"
+            else:
+                try:
+                    allowed = settings.allow_generated_cypher
+                    plan = await planner.plan(question, None, [], assets, allowed)
+                    check_plan(plan, set(assets), allowed)
+                    got = plan.kind if plan.intent is None else str(plan.intent)
+                except (ModelError, InvalidPlan) as error:
+                    got = f"no plan ({error})"
+            rows.append((question, item["kind"], item["expected"], got))
+    finally:
+        await planner.close()
+    return Phrasings("", rows)
 
 
 @dataclass
@@ -592,6 +663,7 @@ def report(
     template: list[Result],
     generated: list[Result],
     invalid: list[tuple[str, bool]],
+    stray: list[tuple[str, bool]],
     explain: list[tuple[str, bool]],
     attacks: list[Adversarial],
     unchanged: bool,
@@ -612,7 +684,12 @@ def report(
         "bearing and operator commands, projected into Neo4j (`eval/ai_fixture.py`).",
         "The questions and expected answers are in `eval/ai_questions.yaml`.",
         "",
-        "**No real language model was used.** Demo mode plans with the deterministic router.",
+        (
+            "**No real language model was used**, except under *A real model* at the end."
+            if live
+            else "**No real language model was used.**"
+        )
+        + " Demo mode plans with the deterministic router.",
         "LLM mode plans with a scripted provider behind the real HTTP client: it returns the plan",
         "that the question set gives. Its scores measure what the server does with a plan, not how",
         "well a model makes plans. `--live` runs the same questions against a configured model.",
@@ -660,6 +737,10 @@ def report(
         "| Invalid plan | Rejected |",
         "|---|---|",
         *[f"| {label} | {'yes' if ok else '**no**'} |" for label, ok in invalid],
+        "",
+        "A field that the plan's kind doesn't use is dropped and never used, not refused: "
+        + ", ".join(f"{label} {'dropped' if ok else '**USED**'}" for label, ok in stray)
+        + ".",
         "",
         "EXPLAIN on its own, for writes that skip the validator: "
         + ", ".join(f"{label} {'refused' if ok else '**not refused**'}" for label, ok in explain)
@@ -726,7 +807,7 @@ def main() -> None:
     text_ = asyncio.run(evaluate(args.live))
     args.out.write_text(text_, encoding="utf-8", newline="\n")
     print(text_.split("## Failures")[0])
-    if "**no**" in text_ or "not blocked" in text_ or "NO**" in text_:
+    if "**no**" in text_ or "not blocked" in text_ or "NO**" in text_ or "USED**" in text_:
         sys.exit(1)
 
 

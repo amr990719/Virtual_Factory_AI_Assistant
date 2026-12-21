@@ -30,6 +30,14 @@ LOCATION = {
     "window_s": None,
     "cypher": None,
 }
+GENERATED = {
+    **LOCATION,
+    "kind": "generated_cypher",
+    "intent": None,
+    "asset_ids": [],
+    "reference": "NONE",
+    "cypher": "MATCH (m:Machine) RETURN m.id AS machine",
+}
 
 
 def settings(**changes: Any) -> AiSettings:
@@ -151,6 +159,16 @@ def test_fenced_plans_and_plans_sent_as_tool_calls_are_read(message: dict[str, A
     assert parse_plan(message, "stop").intent == "LOCATION"
 
 
+def test_fields_that_the_kind_does_not_use_are_dropped() -> None:
+    """Models write a query into template plans: the server's own query runs, never theirs."""
+    stray = {**LOCATION, "cypher": "MATCH (n) DETACH DELETE n"}
+    assert parse_plan({"content": json.dumps(stray)}, "stop").cypher is None
+    refused = {**LOCATION, "kind": "unsupported", "asset_ids": [], "reference": "NONE"}
+    assert parse_plan({"content": json.dumps(refused)}, "stop").intent is None
+    generated = parse_plan({"content": json.dumps({**GENERATED, "intent": "LOCATION"})}, "stop")
+    assert generated.intent is None and generated.cypher == GENERATED["cypher"]
+
+
 @pytest.mark.parametrize(
     ("message", "finish"),
     [
@@ -162,7 +180,7 @@ def test_fenced_plans_and_plans_sent_as_tool_calls_are_read(message: dict[str, A
         ({"content": json.dumps({**LOCATION, "intent": "DROP_ALL"})}, "stop"),
         ({"content": json.dumps({**LOCATION, "action": "StopAsset"})}, "stop"),
         ({"content": json.dumps({**LOCATION, "window_s": 1})}, "stop"),
-        ({"content": json.dumps({**LOCATION, "cypher": "x" * 3000})}, "stop"),
+        ({"content": json.dumps({**GENERATED, "cypher": "x" * 3000})}, "stop"),
         ({"content": "[]"}, "stop"),
         ({}, "stop"),
     ],
