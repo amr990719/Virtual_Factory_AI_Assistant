@@ -26,6 +26,7 @@ from unittest.mock import patch
 
 import httpx
 import yaml
+from dotenv import dotenv_values
 from neo4j import AsyncDriver, AsyncGraphDatabase
 from pydantic import SecretStr
 from sqlalchemy import URL, func, insert, make_url, select, text
@@ -177,6 +178,10 @@ async def ask_all(
         why = check(item, answer, runs)
         if path == "generated" and not why and answer.path != "generated_cypher":
             why = f"path {answer.path}, expected generated_cypher"
+        if assistant.mode == "LLM" and answer.mode != "LLM":
+            why = "the model's plan wasn't used, the demo router answered: " + " ".join(
+                answer.notes
+            )
         if why:
             failures.append(
                 f"- `{item['id']}` ({path}): {why}. Answer: {hide_runs(answer.answer, runs)}"
@@ -503,18 +508,34 @@ async def _evaluate(
     )
 
 
+def live_settings() -> AiSettings:
+    """From the environment, and what is missing there from `deployment/.env`."""
+    stored = {
+        name.removeprefix("AI_").lower(): value
+        for name, value in dotenv_values(HERE.parent / "deployment" / ".env").items()
+        if name.startswith("AI_") and value and not os.environ.get(name)
+    }
+    stored["max_questions_per_minute"] = "6000"
+    return AiSettings(**stored)  # type: ignore[arg-type]
+
+
 async def _live(
     sources: Any,
     questions: list[dict[str, Any]],
     generated: list[dict[str, Any]],
     runs: dict[str, str],
 ) -> str:
-    settings = AiSettings(max_questions_per_minute=6000)
+    settings = live_settings()
     if not settings.llm_configured:
         return "`--live` was given, but AI_MODE=llm with AI_BASE_URL and AI_MODEL isn't set."
     assistant = Assistant(settings, sources)
     failures: list[str] = []
     try:
+        # One question first: a wrong key or model name shouldn't cost a whole run.
+        first = await ask_all(assistant, questions[:1], runs, "first question", failures)
+        if not first[0].passed and "demo router answered" in first[0].why:
+            return f"**Not measured.** The model couldn't be used: {first[0].why}"
+        failures.clear()
         template = await ask_all(assistant, questions, runs, "template", failures)
         made = await ask_all(assistant, generated, runs, "generated", failures)
     finally:

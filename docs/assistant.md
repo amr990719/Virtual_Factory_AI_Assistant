@@ -72,7 +72,7 @@ A local model works as well, and needs no key. With [Ollama](https://ollama.com)
 | `AI_ALLOW_GENERATED_CYPHER` | `true` | |
 | `AI_NEO4J_USER`, `AI_NEO4J_PASSWORD` | none | A separate login for generated queries. Only Neo4j Enterprise has roles to make it read-only; on Community, the validator is the protection |
 
-Check a model before relying on it: `uv run python ../eval/ai_evaluation.py --live` asks the evaluation's questions through the configured endpoint and reports what it got right. The model must handle structured output; if it ignores `json_schema`, try `json_object`.
+Check a model before relying on it: `uv run python ../eval/ai_evaluation.py --live` asks the evaluation's questions through the configured endpoint, about 60 requests, and reports what the model got right. It reads the `AI_*` lines of `deployment/.env`; environment variables come first. Answers that the demo router had to give count as wrong, and if the first question already fails, it stops and says why. The model must handle structured output; if it ignores `json_schema`, try `json_object`.
 
 ## Evaluation
 
