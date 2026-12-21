@@ -1,0 +1,18 @@
+{
+  "mode": "DEMO",
+  "label": "Demo mode: a deterministic intent router, not a language model",
+  "model": null,
+  "generated_cypher": false,
+  "max_question_chars": 500,
+  "suggested_questions": [
+    "Which machines currently have problems?",
+    "Which sensors are abnormal, and what are their thresholds?",
+    "Where is CNC-01, and who is responsible for it?",
+    "What happened to CNC-01 during the last five simulated minutes?",
+    "Why was CNC-01 stopped?",
+    "When did the twin first suspect a problem with CNC-01, and what were the expected and actual temperatures?",
+    "Which downstream assets depend on CONV-01?",
+    "Which engineer is repairing CNC-01, and how long has it been down?"
+  ],
+  "problem": null
+}

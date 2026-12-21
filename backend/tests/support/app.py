@@ -11,6 +11,7 @@ import uvicorn
 from sqlalchemy import make_url
 from websockets.asyncio.client import ClientConnection, connect
 
+from factory.ai.settings import AiSettings
 from factory.api.app import create_app, uvicorn_options
 from factory.api.backend import Backend
 from factory.api.settings import Settings
@@ -68,8 +69,10 @@ def make_settings(database: str, **changes: Any) -> Settings:
 
 
 @asynccontextmanager
-async def serving(settings: Settings, wait: bool = True) -> AsyncIterator[Api]:
-    app = create_app(settings)
+async def serving(
+    settings: Settings, wait: bool = True, ai_settings: AiSettings | None = None
+) -> AsyncIterator[Api]:
+    app = create_app(settings, ai_settings or AiSettings(mode="demo"))
     options = uvicorn_options(settings) | {"port": 0, "timeout_graceful_shutdown": 1}
     server = uvicorn.Server(uvicorn.Config(app, **options))
     task = asyncio.create_task(server.serve())

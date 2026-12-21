@@ -8,6 +8,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from factory.ai.settings import AiSettings
 from factory.contract.publish import as_text
 from factory.persistence.migrate import migrate
 from support.app import make_settings, next_state, receive, serving
@@ -19,7 +20,7 @@ REPAIR_AT_S = 360
 
 async def capture(database: str) -> dict[str, Any]:
     found: dict[str, Any] = {}
-    async with serving(make_settings(database)) as api:
+    async with serving(make_settings(database), ai_settings=AiSettings(mode="demo")) as api:
         await api.pace(10)
         run = {"scenario_id": "cooling_failure"}
         found["start-run-request"] = run
@@ -68,6 +69,12 @@ async def capture(database: str) -> dict[str, Any]:
             ("health", "/api/health", {}),
         ):
             found[name] = await api.get(path, **params)
+        found["assistant-info"] = await api.get("/api/chat/info")
+        question = {"question": "Why was CNC-01 stopped?", "selected_asset_id": "CNC-01"}
+        found["chat-request"] = question
+        response = await api.public.post("/api/chat", json=question)
+        assert response.status_code == 200, response.text
+        found["chat-answer"] = response.json()
     return found
 
 

@@ -71,7 +71,7 @@ namespace Factory.App
             Overview = new OverviewPresenter(root);
             Asset = new AssetPanelPresenter(root, connection, Desk);
             Graph = new GraphPanelPresenter(root, connection);
-            Chat = new ChatPresenter(root);
+            Chat = new ChatPresenter(root, connection, () => _selection.Selected);
             Activity = new ActivityPresenter(root);
             Labels = new FloorLabels(root.Need<VisualElement>("labels"));
             Settings = new SettingsPresenter(root, session);
@@ -125,6 +125,7 @@ namespace Factory.App
             _selection.Changed -= OnSelected;
             Asset.Dispose();
             Graph.Dispose();
+            Chat.Dispose();
             Controls.Dispose();
             Desk.Dispose();
         }
@@ -190,6 +191,7 @@ namespace Factory.App
             Overview.Clear();
             Activity.Clear();
             Labels.Clear();
+            Chat.Clear();
             Asset.Select(null);
             Graph.Select(null);
         }
@@ -211,6 +213,7 @@ namespace Factory.App
             _run.tooltip = $"{run.RunId}\nstarted {run.StartedAtUtc}\nconfiguration {run.ConfigVersion}";
             _seed.text = run.Seed.ToString(System.Globalization.CultureInfo.InvariantCulture);
             Activity.Clear();
+            Chat.ForgetContext();
             Graph.Select(_selection.Selected);
         }
 
@@ -271,7 +274,7 @@ namespace Factory.App
             _graphLag.text = known ? Texts.GraphLag(status?.Projection) : "unknown";
             _graphLag.tooltip = known ? status?.Projection?.Error ?? "" : "";
             _aiMode.text = known ? Texts.Ai(status?.AiMode) : "unknown";
-            Chat.Show(known ? status?.AiMode : null);
+            Chat.Render(Time.unscaledTime, known ? status?.AiMode : null);
             _dashboard.EnableInClassList("dashboard--stale", hasMoment && !_connection.UpToDate);
             ShowBanner(state, status, hasMoment);
         }

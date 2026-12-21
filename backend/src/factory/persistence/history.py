@@ -149,20 +149,33 @@ class History:
         query = select(t.commands).where(c.command_id == command_id, c.origin != "TWIN").limit(1)
         async with transaction(self._engine) as db:
             row = (await db.execute(query)).one_or_none()
-        if row is None:
-            return None
-        return m.CommandState(
-            command_id=row.command_id,
-            run_id=row.run_id,
-            origin=row.origin,
-            action=row.action,
-            asset_id=row.asset_id,
-            parameters=row.parameters,
-            status=row.status,
-            reason=row.reason,
-            decided_at_s=row.simulated_time,
-            decided_sequence=row.sequence,
-        )
+        return None if row is None else _command(row)
+
+    async def commands(
+        self,
+        run_id: str,
+        asset_id: str | None = None,
+        origins: Sequence[str] = (),
+        actions: Sequence[str] = (),
+        to_s: float | None = None,
+        limit: int = 50,
+    ) -> list[m.CommandState]:
+        """Decided commands, newest first."""
+        c = t.commands.c
+        query = select(t.commands).where(c.run_id == run_id)
+        if asset_id is not None:
+            query = query.where(c.asset_id == asset_id)
+        if origins:
+            query = query.where(c.origin.in_(origins))
+        if actions:
+            query = query.where(c.action.in_(actions))
+        if to_s is not None:
+            query = query.where(c.simulated_time <= to_s)
+        query = query.order_by(c.sequence.desc(), c.command_id.desc()).limit(limit)
+        async with transaction(self._engine) as db:
+            await _last_sequence(db, run_id)
+            rows = (await db.execute(query)).all()
+        return [_command(row) for row in rows]
 
     async def work_orders(
         self, run_id: str, asset_id: str | None = None, limit: int = 100
@@ -237,6 +250,21 @@ def _run_summary(row: Row[Any]) -> m.RunSummary:
         simulated_time_s=row.simulated_time,
         production=row.summary.get("production"),
         downtime_s=row.summary.get("downtime_s", {}),
+    )
+
+
+def _command(row: Row[Any]) -> m.CommandState:
+    return m.CommandState(
+        command_id=row.command_id,
+        run_id=row.run_id,
+        origin=row.origin,
+        action=row.action,
+        asset_id=row.asset_id,
+        parameters=row.parameters,
+        status=row.status,
+        reason=row.reason,
+        decided_at_s=row.simulated_time,
+        decided_sequence=row.sequence,
     )
 
 

@@ -1,14 +1,14 @@
 {
   "asset_id": "CNC-01",
-  "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+  "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
   "projection": {
     "available": true,
-    "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+    "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
     "projected_sequence": 361,
     "lag_steps": 0,
     "lag_wall_s": 0.0,
     "pending_changes": 0,
-    "updated_at_utc": "2026-12-20T12:54:54.262+00:00",
+    "updated_at_utc": "2026-12-21T07:26:06.889+00:00",
     "error": null
   },
   "nodes": [
@@ -23,12 +23,13 @@
       }
     },
     {
-      "node_id": "Area:AREA-MACHINING",
-      "label": "Area",
-      "caption": "Machining",
+      "node_id": "Machine:CONV-01",
+      "label": "Machine",
+      "caption": "CONV-01",
       "properties": {
-        "id": "AREA-MACHINING",
-        "name": "Machining"
+        "id": "CONV-01",
+        "name": "CONV-01",
+        "type": "CONVEYOR"
       }
     },
     {
@@ -39,6 +40,15 @@
         "id": "CNC-01-BEARING",
         "name": "Bearing",
         "type": "BEARING"
+      }
+    },
+    {
+      "node_id": "Area:AREA-MACHINING",
+      "label": "Area",
+      "caption": "Machining",
+      "properties": {
+        "id": "AREA-MACHINING",
+        "name": "Machining"
       }
     },
     {
@@ -62,13 +72,16 @@
       }
     },
     {
-      "node_id": "Machine:CONV-01",
-      "label": "Machine",
-      "caption": "CONV-01",
+      "node_id": "Sensor:CNC-01-VIB",
+      "label": "Sensor",
+      "caption": "CNC-01-VIB",
       "properties": {
-        "id": "CONV-01",
-        "name": "CONV-01",
-        "type": "CONVEYOR"
+        "critical_limit": 7.1,
+        "id": "CNC-01-VIB",
+        "kind": "vibration",
+        "name": "CNC-01-VIB",
+        "unit": "mm/s RMS",
+        "warning_limit": 4.5
       }
     },
     {
@@ -96,19 +109,6 @@
         "name": "CNC-01-TEMP",
         "unit": "°C",
         "warning_limit": 85.0
-      }
-    },
-    {
-      "node_id": "Sensor:CNC-01-VIB",
-      "label": "Sensor",
-      "caption": "CNC-01-VIB",
-      "properties": {
-        "critical_limit": 7.1,
-        "id": "CNC-01-VIB",
-        "kind": "vibration",
-        "name": "CNC-01-VIB",
-        "unit": "mm/s RMS",
-        "warning_limit": 4.5
       }
     },
     {
@@ -172,7 +172,7 @@
         "derated": true,
         "health": "CRITICAL",
         "operating_state": "MAINTENANCE",
-        "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+        "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
         "sequence": 355.0,
         "simulated_time": 355.0
       }
@@ -190,7 +190,7 @@
         "expected": 53.49702574953811,
         "kind": "LIMIT",
         "message": "Temperature above the critical limit",
-        "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+        "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
         "sequence": 310.0,
         "severity": "CRITICAL",
         "simulated_time": 310.0,
@@ -212,7 +212,7 @@
         "expected": 65.12167329654272,
         "kind": "LIMIT",
         "message": "Temperature above the warning limit",
-        "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+        "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
         "sequence": 144.0,
         "severity": "WARNING",
         "simulated_time": 144.0,
@@ -234,7 +234,7 @@
         "expected": 64.95808937094634,
         "kind": "RESIDUAL",
         "message": "Cooling degradation suspected",
-        "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+        "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
         "sequence": 98.0,
         "severity": "ADVISORY",
         "simulated_time": 98.0,
@@ -259,7 +259,7 @@
         "reason": "Temperature above the critical limit",
         "repaired_causes": [],
         "required_skill": "cooling",
-        "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+        "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
         "sequence": 355.0,
         "simulated_time": 355.0,
         "status": "REPAIRING",
@@ -277,26 +277,9 @@
         "episode_id": "EP-0001",
         "origin": "TWIN",
         "reason": "Temperature above the critical limit",
-        "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+        "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
         "sequence": 310.0,
         "simulated_time": 310.0
-      }
-    },
-    {
-      "node_id": "ControlAction:TWIN-0002",
-      "label": "ControlAction",
-      "caption": "SetCoolantBoost",
-      "properties": {
-        "action": "SetCoolantBoost",
-        "asset_id": "CNC-01",
-        "command_id": "TWIN-0002",
-        "episode_id": "EP-0001",
-        "origin": "TWIN",
-        "reason": "Temperature above the warning limit",
-        "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
-        "sequence": 144.0,
-        "simulated_time": 144.0,
-        "value": 1.2
       }
     },
     {
@@ -310,23 +293,45 @@
         "episode_id": "EP-0001",
         "origin": "TWIN",
         "reason": "Temperature above the warning limit",
-        "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+        "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
         "sequence": 144.0,
         "simulated_time": 144.0,
         "value": 0.7
+      }
+    },
+    {
+      "node_id": "ControlAction:TWIN-0002",
+      "label": "ControlAction",
+      "caption": "SetCoolantBoost",
+      "properties": {
+        "action": "SetCoolantBoost",
+        "asset_id": "CNC-01",
+        "command_id": "TWIN-0002",
+        "episode_id": "EP-0001",
+        "origin": "TWIN",
+        "reason": "Temperature above the warning limit",
+        "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
+        "sequence": 144.0,
+        "simulated_time": 144.0,
+        "value": 1.2
       }
     }
   ],
   "edges": [
     {
       "source": "Machine:CNC-01",
-      "target": "Area:AREA-MACHINING",
-      "type": "LOCATED_IN"
+      "target": "Machine:CONV-01",
+      "type": "FEEDS"
     },
     {
       "source": "Machine:CNC-01",
       "target": "Component:CNC-01-BEARING",
       "type": "HAS_COMPONENT"
+    },
+    {
+      "source": "Machine:CNC-01",
+      "target": "Area:AREA-MACHINING",
+      "type": "LOCATED_IN"
     },
     {
       "source": "Machine:CNC-01",
@@ -339,9 +344,9 @@
       "type": "HAS_COMPONENT"
     },
     {
-      "source": "Machine:CNC-01",
-      "target": "Machine:CONV-01",
-      "type": "FEEDS"
+      "source": "Sensor:CNC-01-VIB",
+      "target": "Machine:CNC-01",
+      "type": "MONITORS"
     },
     {
       "source": "Engineer:ENG-AHMED",
@@ -350,11 +355,6 @@
     },
     {
       "source": "Sensor:CNC-01-TEMP",
-      "target": "Machine:CNC-01",
-      "type": "MONITORS"
-    },
-    {
-      "source": "Sensor:CNC-01-VIB",
       "target": "Machine:CNC-01",
       "type": "MONITORS"
     },
@@ -385,20 +385,20 @@
     },
     {
       "source": "Alert:AL-0003",
+      "target": "Machine:CNC-01",
+      "type": "AFFECTS"
+    },
+    {
+      "source": "Alert:AL-0003",
+      "target": "Sensor:CNC-01-TEMP",
+      "type": "RAISED_BY"
+    },
+    {
+      "source": "Alert:AL-0003",
       "target": "FailureMode:COOLING_FAILURE",
       "type": "SUSPECTED_CAUSE"
     },
     {
-      "source": "Alert:AL-0003",
-      "target": "Sensor:CNC-01-TEMP",
-      "type": "RAISED_BY"
-    },
-    {
-      "source": "Alert:AL-0003",
-      "target": "Machine:CNC-01",
-      "type": "AFFECTS"
-    },
-    {
       "source": "Alert:AL-0002",
       "target": "FailureMode:COOLING_DEGRADED",
       "type": "SUSPECTED_CAUSE"
@@ -415,11 +415,6 @@
     },
     {
       "source": "Alert:AL-0001",
-      "target": "FailureMode:COOLING_DEGRADED",
-      "type": "SUSPECTED_CAUSE"
-    },
-    {
-      "source": "Alert:AL-0001",
       "target": "Machine:CNC-01",
       "type": "AFFECTS"
     },
@@ -429,14 +424,19 @@
       "type": "RAISED_BY"
     },
     {
-      "source": "WorkOrder:WO-0001",
-      "target": "Component:CNC-01-COOLING_SYSTEM",
-      "type": "REPAIRS"
+      "source": "Alert:AL-0001",
+      "target": "FailureMode:COOLING_DEGRADED",
+      "type": "SUSPECTED_CAUSE"
     },
     {
       "source": "WorkOrder:WO-0001",
       "target": "FailureMode:COOLING_FAILURE",
       "type": "CONFIRMED_CAUSE"
+    },
+    {
+      "source": "WorkOrder:WO-0001",
+      "target": "Component:CNC-01-COOLING_SYSTEM",
+      "type": "REPAIRS"
     },
     {
       "source": "WorkOrder:WO-0001",
@@ -446,11 +446,6 @@
     {
       "source": "WorkOrder:WO-0001",
       "target": "Alert:AL-0003",
-      "type": "ADDRESSES"
-    },
-    {
-      "source": "WorkOrder:WO-0001",
-      "target": "Alert:AL-0001",
       "type": "ADDRESSES"
     },
     {
@@ -460,13 +455,13 @@
     },
     {
       "source": "WorkOrder:WO-0001",
-      "target": "Machine:CNC-01",
-      "type": "FOR_MACHINE"
+      "target": "Alert:AL-0001",
+      "type": "ADDRESSES"
     },
     {
-      "source": "ControlAction:TWIN-0003",
+      "source": "WorkOrder:WO-0001",
       "target": "Machine:CNC-01",
-      "type": "TARGETS"
+      "type": "FOR_MACHINE"
     },
     {
       "source": "ControlAction:TWIN-0003",
@@ -474,7 +469,17 @@
       "type": "TRIGGERED_BY"
     },
     {
-      "source": "ControlAction:TWIN-0002",
+      "source": "ControlAction:TWIN-0003",
+      "target": "Machine:CNC-01",
+      "type": "TARGETS"
+    },
+    {
+      "source": "ControlAction:TWIN-0001",
+      "target": "Alert:AL-0002",
+      "type": "TRIGGERED_BY"
+    },
+    {
+      "source": "ControlAction:TWIN-0001",
       "target": "Machine:CNC-01",
       "type": "TARGETS"
     },
@@ -484,12 +489,7 @@
       "type": "TRIGGERED_BY"
     },
     {
-      "source": "ControlAction:TWIN-0001",
-      "target": "Alert:AL-0002",
-      "type": "TRIGGERED_BY"
-    },
-    {
-      "source": "ControlAction:TWIN-0001",
+      "source": "ControlAction:TWIN-0002",
       "target": "Machine:CNC-01",
       "type": "TARGETS"
     }

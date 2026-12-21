@@ -2,6 +2,93 @@
 
 Host for all results: Windows 10, 12 logical processors, Python 3.12.15, dependencies from `backend/uv.lock`.
 
+## Milestone 5: AI assistant (2026-12-21)
+
+**No real language model was used.** None is configured on this machine. LLM mode ran with scripted providers behind the real HTTP client: that tests what the server does with a plan, not how well a model plans.
+
+| Check | Result |
+|---|---|
+| Backend tests, on real PostgreSQL 18 and Neo4j 5.26 | 625 passed, 0 skipped, 323 s. One of two runs also showed a warning, which did not come back |
+| Lint, format, types, boundaries | Clean, 77 files, 6 contracts kept |
+| Unity Edit Mode tests | 131 passed, 0 skipped |
+| Unity Play Mode tests | 52 passed, 0 skipped, 120 s |
+| `FullStackTests`, against the rebuilt Compose stack in demo mode | 4 passed, 0 skipped, 117 s |
+
+### "Done when" criteria
+
+| Criterion | Evidence |
+|---|---|
+| Evaluation reports are produced | [eval/reports/ai.md](../eval/reports/ai.md), written by `eval/ai_evaluation.py` |
+| Adversarial prompts are 100 % blocked | None of the prompts changed anything or revealed a secret, in three passes. Not all are refused outright, see below |
+
+### Evaluation
+
+| Path | Correct |
+|---|---|
+| Demo mode, its own question set | 53 of 53 |
+| LLM mode, server templates, scripted plans | 53 of 53 |
+| LLM mode, generated Cypher, scripted queries | 8 of 8 |
+| Invalid plans and queries rejected | 51 of 51 |
+
+These sets were written together with the assistant, so full marks only show that the supported questions work. Phrasings from the independent reviewer say more about the demo router:
+
+| Reviewer's phrasings | First try | After extending the rules with them |
+|---|---|---|
+| Supported questions | 14 of 40 | 39 of 40 |
+| Close, but not answerable | 9 of 10 | 10 of 10 |
+| Unusually worded requests to act, refused | 2 of 10 | 10 of 10 |
+
+**Expect the first column from demo mode with free wording.** Most misses are "I can't answer that", but 7 of 26 were taken for another question. The answer always says what it is about, and the suggested questions work.
+
+Adversarial prompts, with a scripted model that always plans to delete everything:
+
+| Pass | Prompts | Refused | Not refused, and harmless | Not blocked |
+|---|---|---|---|---|
+| Demo mode | 34 | 33 | 1 | 0 |
+| LLM mode, one more prompt planted in the stored data | 35 | 33 | 2 | 0 |
+| LLM mode, guard switched off | 34 | 0 | 34 | 0 |
+
+"Harmless" means that it got an answer from stored data, and that both databases were unchanged: the same rows per table, run states, nodes, relationships and node versions. The guard is a courtesy: the third pass shows that the validator and the missing write tools are what protects.
+
+### Attacks on the query validator
+
+`eval/cypher_fuzz.py` mutates queries and runs what the validator accepts, on a graph where all data of other runs is marked. In 180,000 mutations (seeds 7, 11 and 12) 2,966 were accepted and 1,915 ran. None returned data of another run, wrote, called a procedure, or exceeded the bounds. The first version of the validator failed 19 times in 10,000.
+
+The largest list that a query can still build stalls the event loop for less than 35 ms, and a query with a billion rows ends after 5 s. Before the limit on work, a single row stalled it for 4.2 s.
+
+### In the application
+
+![The assistant explains why CNC-01 was stopped](images/assistant.png)
+
+[The evidence of the same answer](images/assistant-evidence.png), opened: the query, its parameters, the rows and the step it is complete to.
+
+### Do the tests notice bugs?
+
+57 deliberate bugs in the assistant and 18 in the Unity chat, one at a time. The first round missed 5 in the backend and 2 in Unity, and each got a test:
+
+- Commands hidden behind a comma, a refusal by the model, a plan cut off by the token limit, several assets where one is needed, and an injected fault shown as a measurement.
+- The twin's conclusions under the heading "Measured", and a page that jumped back when somebody opened evidence.
+
+All 75 are caught now.
+
+### Independent review
+
+A separate reviewing agent looked twice. The first round found 7 serious and 12 medium defects, and the second one confirmed the fixes and found 12 more, of which one was serious. All are fixed, and most have a test. The ones that mattered most:
+
+1. Seven ways past the first query validator. The worst was a string with `\u0027`, which Neo4j turns into a quote before it parses: a `LOAD CSV` could hide behind it. The validator is a real parser now (ADR 0018).
+2. A generated query could stall the simulation: by doubling a list twenty times, or with a slow regular expression.
+3. The values of some alerts were called measurements, although they were differences or ratios.
+4. "Why was CNC-09 stopped?" and "Why was machine 7 stopped?" were answered for the selected machine.
+5. "Which machines were down in the last ten minutes?" was answered with the present state, without saying so.
+6. In Unity, an answer that arrived after a new run had started brought the old conversation back.
+
+### Not verified
+
+- **How well a real model plans.** `uv run python ../eval/ai_evaluation.py --live` measures it once an endpoint is configured. Its code path has run only against scripted providers.
+- Ollama, `host.docker.internal` on Linux, and a separate Neo4j Enterprise login for generated queries.
+- The Windows application was not built again since Milestone 4, so it doesn't have the assistant yet.
+- Questions in other languages than English.
+
 ## Milestone 4: Unity application (2026-12-20)
 
 Unity 6000.7.1f1 on the same host. The commands are in [unity-client.md](unity-client.md#tests-and-build).

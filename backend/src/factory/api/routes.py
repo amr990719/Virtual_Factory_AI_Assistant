@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import StringConstraints
 
+from factory.ai.assistant import AssistantOff, Busy
 from factory.contract import models as m
 from factory.contract import requests as r
 from factory.contract.build import build_layout, build_scenarios
@@ -225,6 +226,29 @@ async def impact(backend: BackendDep, asset_id: AssetQuery) -> m.GraphRows:
     check_asset(backend, asset_id)
     rows, status = await backend.ask_graph(backend.graph.downstream(asset_id))
     return m.GraphRows(query="impact", run_id=None, projection=status, rows=rows)
+
+
+# --- Assistant ---------------------------------------------------------------------------------
+
+
+@public.get("/chat/info", tags=["assistant"])
+async def chat_info(backend: BackendDep) -> m.AssistantInfo:
+    """The mode, which every client must show, and questions to suggest."""
+    return backend.assistant.info()
+
+
+@public.post("/chat", tags=["assistant"])
+async def chat(backend: BackendDep, body: r.ChatRequest) -> m.ChatAnswer:
+    """Read-only: the assistant has no tool that controls the factory or writes data.
+
+    429 after too many questions in a minute, 503 when AI_MODE=off.
+    """
+    try:
+        return await backend.assistant.ask(body)
+    except Busy as error:
+        raise HTTPException(429, str(error)) from error
+    except AssistantOff as error:
+        raise HTTPException(503, str(error)) from error
 
 
 # --- Controls ----------------------------------------------------------------------------------

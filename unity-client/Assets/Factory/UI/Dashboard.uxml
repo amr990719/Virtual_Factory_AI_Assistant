@@ -146,8 +146,14 @@
             <f:StatusIcon name="chatIcon" />
             <ui:Label name="chatStatus" class="note grow" />
           </ui:VisualElement>
-          <ui:Label class="heading" text="Questions it is meant to answer" />
-          <ui:VisualElement name="chatQuestions" />
+          <ui:ScrollView name="chatMessages" class="grow" horizontal-scroller-visibility="Hidden">
+            <ui:Label name="chatQuestionsHeading" class="heading" text="For example" />
+            <ui:VisualElement name="chatQuestions" />
+          </ui:ScrollView>
+          <ui:VisualElement class="chat-ask">
+            <ui:TextField name="chatField" class="field grow" max-length="500" tooltip="Ask about the machines, sensors, alerts and repairs of this run" />
+            <ui:Button name="chatButton" class="button button-main" text="Ask" />
+          </ui:VisualElement>
         </ui:VisualElement>
       </ui:VisualElement>
     </ui:VisualElement>

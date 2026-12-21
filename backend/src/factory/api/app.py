@@ -21,6 +21,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from starlette.websockets import WebSocketDisconnect
 
+from factory.ai.settings import AiSettings
 from factory.contract.models import SCHEMA_VERSION
 from factory.graph.queries import GraphUnavailable
 from factory.persistence.history import UnknownRun
@@ -180,10 +181,10 @@ def add_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(UnknownRun, unknown_run)
 
 
-def create_app(settings: Settings) -> FastAPI:
+def create_app(settings: Settings, ai_settings: AiSettings | None = None) -> FastAPI:
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        backend = Backend(settings)
+        backend = Backend(settings, ai_settings)
         app.state.backend = backend
         backend.start()
         try:

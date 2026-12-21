@@ -424,9 +424,12 @@ namespace Factory.Tests
                 using var reader = new StreamReader(request.InputStream);
                 seen.Enqueue($"{request.HttpMethod} {request.RawUrl} " +
                              $"[{request.Headers["X-Admin-Token"]}] {await reader.ReadToEndAsync()}");
-                await Answer(context, 200, request.RawUrl == "/api/layout"
-                    ? Fixtures.Example("layout")
-                    : Fixtures.Example("command-accepted"));
+                await Answer(context, 200, Fixtures.Example(request.RawUrl switch
+                {
+                    "/api/layout" => "layout",
+                    "/api/chat" => "chat-answer",
+                    _ => "command-accepted",
+                }));
             });
             using var api = new FactoryApi(server.Address, () => "secret-token");
 
@@ -434,6 +437,7 @@ namespace Factory.Tests
             Wait(() => api.SetPaceAsync(5, default));
             Wait(() => api.SendCommandAsync(
                 new CommandRequest { Action = "StopAsset", AssetId = "CNC-02" }, default));
+            Wait(() => api.AskAsync(new ChatRequest { Question = "Why?" }, default));
 
             Assert.That(seen, Is.EqualTo(new[]
             {
@@ -441,6 +445,7 @@ namespace Factory.Tests
                 "PUT /api/simulation/pace [secret-token] {\"pace\":5.0}",
                 "POST /api/commands [secret-token] " +
                 "{\"action\":\"StopAsset\",\"asset_id\":\"CNC-02\"}",
+                "POST /api/chat [] {\"question\":\"Why?\"}",
             }));
         }
 

@@ -4,7 +4,7 @@ A **simulation-backed digital twin prototype**: a small factory with 5 CNC machi
 
 Its physics and thresholds are illustrative. They are not calibrated for real industrial equipment. The twin uses the same equations as the simulated plant, which makes its job easier than it would be in a real factory.
 
-**Status: Milestone 4 of 6.** The plant and the twin run in a backend with databases, a knowledge graph and a live API, and a Unity application shows and controls them. The AI assistant doesn't exist yet. See the [plan](docs/plan.md).
+**Status: Milestone 5 of 6.** The plant and the twin run in a backend with databases, a knowledge graph and a live API. A Unity application shows and controls them, and an assistant answers questions with evidence. It works without a language model, and has not been tested with a real one yet. See the [plan](docs/plan.md).
 
 ## Quickstart
 
@@ -50,8 +50,6 @@ To measure how well the twin detects faults, run `uv run python ../eval/twin_eva
 
 ## Architecture
 
-The AI assistant comes in a later milestone.
-
 ```mermaid
 flowchart LR
     UI[Unity app] <--> API[FastAPI]
@@ -62,9 +60,10 @@ flowchart LR
     end
     PLANT -.->|evaluation only| TRUTH[(truth log)]
     Owner --> DB[(PostgreSQL)] --> KG[(Neo4j)]
-    API --> AI[AI assistant]
+    API --> AI[Assistant: read-only]
     AI --> KG
     AI --> DB
+    AI -.->|optional, only plans| LLM[Language model]
 ```
 
 ## Documentation
@@ -76,7 +75,9 @@ flowchart LR
 - [Knowledge graph](docs/graph-schema.md)
 - [Plant equations, units and calibration](docs/plant-model.md)
 - [What the twin detects and how it reacts](docs/twin-policy.md)
+- [The assistant](docs/assistant.md): modes, questions, using a model
 - [Twin evaluation](eval/reports/twin.md)
+- [Assistant evaluation](eval/reports/ai.md)
 - [Test results](docs/test-results.md)
 - [Decisions](docs/adr/)
 - [Specification](Spec.md)

@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "mode": {
+      "enum": [
+        "UNAVAILABLE",
+        "DEMO",
+        "LLM"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "label": {
+      "title": "Label",
+      "type": "string"
+    },
+    "model": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The configured model's name. The key stays on the server",
+      "title": "Model"
+    },
+    "generated_cypher": {
+      "description": "LLM mode may fall back to a validated query",
+      "title": "Generated Cypher",
+      "type": "boolean"
+    },
+    "max_question_chars": {
+      "title": "Max Question Chars",
+      "type": "integer"
+    },
+    "suggested_questions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Suggested Questions",
+      "type": "array"
+    },
+    "problem": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Problem"
+    }
+  },
+  "required": [
+    "mode",
+    "label",
+    "model",
+    "generated_cypher",
+    "max_question_chars",
+    "suggested_questions",
+    "problem"
+  ],
+  "title": "AssistantInfo",
+  "type": "object"
+}

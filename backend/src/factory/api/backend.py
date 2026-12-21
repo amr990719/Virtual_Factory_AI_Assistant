@@ -8,6 +8,8 @@ from typing import Any, Literal
 
 from neo4j import AsyncDriver, AsyncGraphDatabase
 
+from factory.ai.assistant import Assistant
+from factory.ai.settings import AiSettings, load_ai_settings
 from factory.contract import models as m
 from factory.contract.build import SnapshotBuilder
 from factory.domain.commands import CommandRecord
@@ -42,8 +44,23 @@ def create_driver(settings: Settings) -> AsyncDriver:
     )
 
 
+def create_ai_driver(settings: Settings, ai: AiSettings) -> AsyncDriver | None:
+    """A second login for generated queries, if one is configured."""
+    if ai.neo4j_user is None or ai.neo4j_password is None:
+        return None
+    return AsyncGraphDatabase.driver(
+        settings.neo4j_uri,
+        auth=(ai.neo4j_user, ai.neo4j_password.get_secret_value()),
+        connection_timeout=5,
+        connection_acquisition_timeout=10,
+        max_transaction_retry_time=0,
+    )
+
+
 class Backend:
-    def __init__(self, settings: Settings) -> None:
+    """Also the assistant's `Sources`: what it reads, and nothing that writes."""
+
+    def __init__(self, settings: Settings, ai_settings: AiSettings | None = None) -> None:
         self.settings = settings
         self.config = load_config(settings.config_dir)
         if settings.scenario not in self.config.scenarios:
@@ -61,6 +78,9 @@ class Backend:
             on_commit=self._committed,
             on_status=self.hub.publish_status,
         )
+        ai = ai_settings or load_ai_settings()
+        self._ai_driver = create_ai_driver(settings, ai)
+        self.assistant = Assistant(ai, self)
         self._last_commit: float | None = None
         self._database_ready = asyncio.Event()
         self._owner_task: asyncio.Task[None] | None = None
@@ -84,6 +104,9 @@ class Backend:
         for task in self._tasks:
             task.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
+        await self.assistant.close()
+        if self._ai_driver is not None:
+            await self._ai_driver.close()
         await self._driver.close()
         await self._engine.dispose()
 
@@ -119,6 +142,17 @@ class Backend:
 
     # --- What clients see ---
 
+    @property
+    def generated_driver(self) -> AsyncDriver:
+        return self._ai_driver or self._driver
+
+    def active_run_id(self) -> str | None:
+        latest = self.owner.latest
+        return None if latest is None else latest.run.run_id
+
+    def live_snapshot(self) -> m.Snapshot | None:
+        return self.hub.latest
+
     def projection(self) -> m.ProjectionStatus:
         """The projector's last check, compared with the step that clients see now."""
         status, latest = self.projector.status, self.owner.latest
@@ -151,7 +185,7 @@ class Backend:
             problem=owner.halt_reason or owner.storage_error,
             dropped_wall_s=round(owner.dropped_wall_s, 3),
             projection=self.projection(),
-            ai_mode="UNAVAILABLE",
+            ai_mode=self.assistant.mode,
         )
 
     async def health(self) -> m.HealthReport:
@@ -185,7 +219,7 @@ class Backend:
             ),
             persistence=m.ComponentHealth(ok=storage_error is None, error=storage_error),
             graph=graph,
-            ai_mode="UNAVAILABLE",
+            ai_mode=self.assistant.mode,
             live_clients=self.hub.clients,
         )
 

@@ -1,0 +1,178 @@
+{
+  "session_id": "e93a6d87c4964fce97dccdb61078853b",
+  "mode": "DEMO",
+  "path": "template",
+  "outcome": "ANSWERED",
+  "label": "Demo mode: a deterministic intent router, not a language model",
+  "intent": "EXPLAIN_STOP",
+  "asset_ids": [
+    "CNC-01"
+  ],
+  "answer": "The twin stopped CNC-01 at 311 s (step 311) with command TWIN-0003: \"Temperature above the critical limit\". Rule CNC-01:temperature:critical had triggered at 310 s for 5.0 s: CNC-01-TEMP measured 96.3 °C, limit 95.0 °C, which raised AL-0003 (CRITICAL, observed). Earlier alerts of the same episode: ADVISORY AL-0001 at 98 s and WARNING AL-0002 at 144 s. Before the stop the twin had tried SetSpeed 0.7 at 144 s and SetCoolantBoost 1.2 at 144 s. Work order WO-0001 addresses the alert. The inspection confirmed COOLING_FAILURE. It is in MAINTENANCE now. (Run 5e1c2c67-566e-4249-a89e-c0b823594d31, as of 361 s, step 361.)",
+  "observed": [
+    "At 310 s CNC-01-TEMP measured 96.3 °C, limit 95.0 °C.",
+    "The inspection confirmed COOLING_FAILURE."
+  ],
+  "inferred": [
+    "Rule CNC-01:temperature:critical triggered for 5.0 s and raised AL-0003.",
+    "The twin's policy stops a machine at a CRITICAL alert.",
+    "The twin suspects COOLING_FAILURE (a suspicion, not a finding)."
+  ],
+  "simulator_only": [],
+  "notes": [],
+  "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
+  "as_of_sequence": 361,
+  "as_of_time_s": 361.0,
+  "suggestions": [],
+  "evidence": [
+    {
+      "source": "postgresql",
+      "kind": "tool",
+      "title": "Stop and start commands",
+      "query": "commands(run_id, asset_id, action in StopAsset, StartAsset)",
+      "parameters": {
+        "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
+        "asset_id": "CNC-01"
+      },
+      "rows": [
+        {
+          "command_id": "TWIN-0003",
+          "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
+          "origin": "TWIN",
+          "action": "StopAsset",
+          "asset_id": "CNC-01",
+          "parameters": {},
+          "status": "APPLIED",
+          "reason": null,
+          "decided_at_s": 311.0,
+          "decided_sequence": 311
+        }
+      ],
+      "row_count": 1,
+      "as_of_sequence": 361,
+      "as_of_time_s": 361.0
+    },
+    {
+      "source": "postgresql",
+      "kind": "tool",
+      "title": "Recorded rule evaluations, alerts and decisions",
+      "query": "events(run_id, asset_id, ControlDecision, AlertRaised, RuleEvaluated)",
+      "parameters": {
+        "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
+        "asset_id": "CNC-01",
+        "to_s": 311.0
+      },
+      "rows": [
+        {
+          "sequence": 98,
+          "simulated_time_s": 98.0,
+          "event_type": "RuleEvaluated",
+          "correlation_id": "EP-0001",
+          "summary": "rule residual triggered: 10.2, limit 5"
+        },
+        {
+          "sequence": 98,
+          "simulated_time_s": 98.0,
+          "event_type": "AlertRaised",
+          "correlation_id": "EP-0001",
+          "summary": "ADVISORY (inferred): Cooling degradation suspected: 10.2 °C, limit 5, expected 65.0, suspected COOLING_DEGRADED"
+        },
+        {
+          "sequence": 144,
+          "simulated_time_s": 144.0,
+          "event_type": "RuleEvaluated",
+          "correlation_id": "EP-0001",
+          "summary": "rule temperature:warning triggered: 86.2, limit 85"
+        },
+        {
+          "sequence": 144,
+          "simulated_time_s": 144.0,
+          "event_type": "AlertRaised",
+          "correlation_id": "EP-0001",
+          "summary": "WARNING (observed): Temperature above the warning limit: 86.2 °C, limit 85, expected 65.1, suspected COOLING_DEGRADED"
+        },
+        {
+          "sequence": 144,
+          "simulated_time_s": 144.0,
+          "event_type": "ControlDecision",
+          "correlation_id": "EP-0001",
+          "summary": "SetSpeed 0.7: Temperature above the warning limit"
+        },
+        {
+          "sequence": 144,
+          "simulated_time_s": 144.0,
+          "event_type": "ControlDecision",
+          "correlation_id": "EP-0001",
+          "summary": "SetCoolantBoost 1.2: Temperature above the warning limit"
+        },
+        {
+          "sequence": 310,
+          "simulated_time_s": 310.0,
+          "event_type": "RuleEvaluated",
+          "correlation_id": "EP-0001",
+          "summary": "rule temperature:critical triggered: 96.3, limit 95"
+        },
+        {
+          "sequence": 310,
+          "simulated_time_s": 310.0,
+          "event_type": "AlertRaised",
+          "correlation_id": "EP-0001",
+          "summary": "CRITICAL (observed): Temperature above the critical limit: 96.3 °C, limit 95, expected 53.5, suspected COOLING_FAILURE"
+        },
+        {
+          "sequence": 310,
+          "simulated_time_s": 310.0,
+          "event_type": "ControlDecision",
+          "correlation_id": "EP-0001",
+          "summary": "StopAsset: Temperature above the critical limit"
+        }
+      ],
+      "row_count": 9,
+      "as_of_sequence": 361,
+      "as_of_time_s": 361.0
+    },
+    {
+      "source": "neo4j",
+      "kind": "template",
+      "title": "The causal chain",
+      "query": "MATCH (c:ControlAction {run_id: $run_id})-[:TARGETS]->(m:Machine {id: $asset_id}) WHERE $action IS NULL OR c.action = $action OPTIONAL MATCH (c)-[:TRIGGERED_BY]->(a:Alert) RETURN c.command_id AS command_id, c.action AS action, c.value AS value, c.origin AS origin, c.reason AS reason, c.simulated_time AS decided_at_s, a.alert_id AS alert_id, a.severity AS severity, a.basis AS basis, a.message AS alert, a.value AS measured, a.threshold AS threshold, a.unit AS unit, [(a)-[:RAISED_BY]->(s:Sensor) | s.id] AS sensor_ids, [(a)-[:SUSPECTED_CAUSE]->(f:FailureMode) | f.id] AS suspected_causes, [(w:WorkOrder)-[:ADDRESSES]->(a) | w.work_order_id] AS work_order_ids, [(a)<-[:ADDRESSES]-(:WorkOrder)-[:CONFIRMED_CAUSE]->(f:FailureMode) | f.id] AS confirmed_causes ORDER BY decided_at_s DESC, command_id DESC LIMIT $limit",
+      "parameters": {
+        "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
+        "asset_id": "CNC-01",
+        "action": "StopAsset"
+      },
+      "rows": [
+        {
+          "command_id": "TWIN-0003",
+          "action": "StopAsset",
+          "value": null,
+          "origin": "TWIN",
+          "reason": "Temperature above the critical limit",
+          "decided_at_s": 310.0,
+          "alert_id": "AL-0003",
+          "severity": "CRITICAL",
+          "basis": "OBSERVED",
+          "alert": "Temperature above the critical limit",
+          "measured": 96.32575693602317,
+          "threshold": 95.0,
+          "unit": "°C",
+          "sensor_ids": [
+            "CNC-01-TEMP"
+          ],
+          "suspected_causes": [
+            "COOLING_FAILURE"
+          ],
+          "work_order_ids": [
+            "WO-0001"
+          ],
+          "confirmed_causes": [
+            "COOLING_FAILURE"
+          ]
+        }
+      ],
+      "row_count": 1,
+      "as_of_sequence": 361,
+      "as_of_time_s": 361.0
+    }
+  ]
+}

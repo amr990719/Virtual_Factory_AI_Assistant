@@ -269,6 +269,52 @@ namespace Factory.Tests
         }
 
         [UnityTest]
+        [Timeout(120_000)]
+        public IEnumerator TheAssistantExplainsTheStopAndControlsNothing()
+        {
+            yield return StartRun("Cooling failure", "10×");
+            var run = Now.RunId;
+            yield return Until(() => Now.Time > 360, "the repair", 60);
+            Press(Find("pauseButton"));
+            yield return Until(() => Find("pauseButton").text == "Resume"
+                                     && _app.Moment.To == Now, "the pause");
+            var alert = Now.Snapshot.Alerts.First(a => a.Severity == Severity.Critical);
+            var sequence = Now.Sequence;
+            Press(Find("assistantTab"));
+            yield return Until(() => Find("chatButton").enabledSelf, "the assistant");
+
+            string Answer() => string.Join("\n", Dashboard.Chat.Entries.Last()
+                .Query<Label>().ToList().Select(l => l.text));
+
+            IEnumerator Ask(string question)
+            {
+                var count = Dashboard.Chat.Entries.Count;
+                Dashboard.Root.Q<TextField>("chatField").value = question;
+                Press(Find("chatButton"));
+                yield return Until(() => Dashboard.Chat.Entries.Count > count
+                                         && !Dashboard.Chat.Asking, question);
+                Debug.Log(Answer());
+            }
+
+            yield return Ask("Why was CNC-01 stopped?");
+            Assert.That(Answer(), Does.Contain(alert.AlertId));
+            Assert.That(Answer(), Does.Contain(alert.Value.ToString("0.0", CultureInfo.InvariantCulture)));
+            Assert.That(Answer(), Does.Contain(run).And.Contain($"step {sequence}"));
+            Assert.That(Answer(), Does.Contain("not a language model"));
+            Assert.That(Dashboard.Chat.Entries.Last().Query<Foldout>().ToList(), Is.Not.Empty);
+            yield return Ask("Who is responsible for it?");
+            Assert.That(Answer(), Does.Contain("Ahmed"));
+            yield return Ask("Stop CNC-02");
+            Assert.That(Answer(), Does.Contain("Refused"));
+
+            // Steps after the refused command: the machine wasn't touched.
+            Press(Find("stepButton"));
+            yield return Until(() => Now.Sequence == sequence + 1, "one step");
+            Assert.That(Now.Machine("CNC-02").OperatingState, Is.Not.EqualTo(OperatingState.Stopped));
+            Press(Find("pauseButton"));
+        }
+
+        [UnityTest]
         [Timeout(180_000)]
         public IEnumerator AnInjectedJamStopsTheBeltUntilItIsRepaired()
         {

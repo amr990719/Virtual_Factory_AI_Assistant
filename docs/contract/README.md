@@ -1,8 +1,8 @@
-# JSON contract, version 1.0
+# JSON contract, version 1.1
 
 What the backend and its clients exchange. The models in `backend/src/factory/contract/` are the source: `uv run factory-contract` writes the [schemas](schemas/), and a test fails if they are out of date. The [examples](examples/) were recorded from the running application, mostly 360 s into `cooling_failure`, during the repair.
 
-**Versions.** Every live message has a `schema_version`. A client must refuse another major version, and must ignore fields it doesn't know: a minor version only adds some.
+**Versions.** Every live message has a `schema_version`. A client must refuse another major version, and must ignore fields it doesn't know: a minor version only adds some. 1.1 added the assistant.
 
 ## Live updates
 
@@ -95,6 +95,17 @@ The interactive documentation is at `http://127.0.0.1:8000/docs`. Every answer h
 
 History and graph requests take an optional `run_id`. Without it they use the active run.
 
+### The assistant
+
+No token is needed: the assistant only reads. See [assistant.md](../assistant.md).
+
+| Request | Answer |
+|---|---|
+| `GET /api/chat/info` | [mode and suggested questions](examples/assistant-info.json). A client must always show `mode` and `label` |
+| `POST /api/chat` with [a question](examples/chat-request.json) | [an answer](examples/chat-answer.json) with its evidence |
+
+An answer's `outcome` is `ANSWERED`, `CLARIFY` (which asset?), `REFUSED` (a command, a write, a secret or an instruction), `UNSUPPORTED` or `UNAVAILABLE`. `path` says how it was found: `template` (a server-owned query), `generated_cypher` (a query a model wrote, validated and run read-only; show its `label` and the query) or `none`. Each `evidence` item has its query or tool, the parameters, up to 50 rows and the step it is complete to. `observed`, `inferred` and `simulator_only` keep measured facts, the twin's conclusions and things only the simulator knows apart. Send the answer's `session_id` back for follow-up questions such as "who is responsible for it?".
+
 ### Controls
 
 All of these need the header `X-Admin-Token`.
@@ -116,5 +127,5 @@ All of these need the header `X-Admin-Token`.
 | 404 | Unknown run, asset, sensor, scenario or command |
 | 409 | Not possible now: a run is being started, the run isn't active any more, or `step` without a pause |
 | 422 | The request is malformed, or the fault makes no sense for that asset |
-| 429 | 50 commands already wait for the next step |
-| 503 | PostgreSQL, the graph or the simulation isn't available |
+| 429 | 50 commands already wait for the next step, or too many questions in a minute |
+| 503 | PostgreSQL, the graph or the simulation isn't available, or `AI_MODE=off` for `/api/chat` |

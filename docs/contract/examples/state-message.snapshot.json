@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "type": "snapshot",
   "status": {
     "state": "PAUSED",
@@ -9,28 +9,28 @@
     "dropped_wall_s": 0.0,
     "projection": {
       "available": true,
-      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
       "projected_sequence": 359,
       "lag_steps": 1,
       "lag_wall_s": 0.0,
       "pending_changes": 0,
-      "updated_at_utc": "2026-12-20T12:54:54.032+00:00",
+      "updated_at_utc": "2026-12-21T07:26:06.622+00:00",
       "error": null
     },
-    "ai_mode": "UNAVAILABLE"
+    "ai_mode": "DEMO"
   },
   "snapshot": {
     "run": {
-      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
       "scenario_id": "cooling_failure",
       "scenario_title": "Cooling failure",
       "seed": 1001,
       "config_version": "4045435c2ba0",
-      "started_at_utc": "2026-12-20T12:54:18.066+00:00"
+      "started_at_utc": "2026-12-21T07:25:30.691+00:00"
     },
     "sequence": 360,
     "simulated_time_s": 360.0,
-    "recorded_at_utc": "2026-12-20T12:54:54.120+00:00",
+    "recorded_at_utc": "2026-12-21T07:26:06.681+00:00",
     "machines": [
       {
         "asset_id": "CNC-01",
@@ -831,12 +831,12 @@
   },
   "events": [
     {
-      "event_id": "bec89e46-19e8-52d5-b2e2-a57361216f9a",
-      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "event_id": "0b311b7f-0ad7-5277-8687-e99aa701e662",
+      "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
       "sequence": 98,
       "index": 0,
       "simulated_time_s": 98.0,
-      "recorded_at_utc": "2026-12-20T12:54:27.903+00:00",
+      "recorded_at_utc": "2026-12-21T07:25:40.492+00:00",
       "asset_id": "CNC-01",
       "event_type": "EpisodeOpened",
       "correlation_id": "EP-0001",
@@ -846,12 +846,12 @@
       }
     },
     {
-      "event_id": "8c5f1180-68e7-5f9e-b1b8-b2403525ce88",
-      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "event_id": "13a5e424-8e7d-5fcd-8b30-aef547f6cb9f",
+      "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
       "sequence": 98,
       "index": 1,
       "simulated_time_s": 98.0,
-      "recorded_at_utc": "2026-12-20T12:54:27.903+00:00",
+      "recorded_at_utc": "2026-12-21T07:25:40.492+00:00",
       "asset_id": "CNC-01",
       "event_type": "RuleEvaluated",
       "correlation_id": "EP-0001",
@@ -868,12 +868,12 @@
       }
     },
     {
-      "event_id": "ffc02abd-66e5-5e2d-8048-23edcf35fdb9",
-      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "event_id": "901acd57-30a8-5301-8192-0ea0f1684aa1",
+      "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
       "sequence": 98,
       "index": 2,
       "simulated_time_s": 98.0,
-      "recorded_at_utc": "2026-12-20T12:54:27.903+00:00",
+      "recorded_at_utc": "2026-12-21T07:25:40.492+00:00",
       "asset_id": "CNC-01",
       "event_type": "AlertRaised",
       "correlation_id": "EP-0001",
@@ -905,12 +905,12 @@
       }
     },
     {
-      "event_id": "017ea7bc-f7c8-56c0-ab82-6768533b9947",
-      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "event_id": "2d69641d-a207-52c0-b276-2039b334a025",
+      "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
       "sequence": 98,
       "index": 3,
       "simulated_time_s": 98.0,
-      "recorded_at_utc": "2026-12-20T12:54:27.903+00:00",
+      "recorded_at_utc": "2026-12-21T07:25:40.492+00:00",
       "asset_id": "CNC-01",
       "event_type": "HealthChanged",
       "correlation_id": "EP-0001",
@@ -921,12 +921,12 @@
       }
     },
     {
-      "event_id": "2a40a348-67fa-5852-ab76-f46894e84b7a",
-      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "event_id": "bbc093ed-3f8c-5be2-9f4d-ee1e012488f6",
+      "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
       "sequence": 144,
       "index": 0,
       "simulated_time_s": 144.0,
-      "recorded_at_utc": "2026-12-20T12:54:32.507+00:00",
+      "recorded_at_utc": "2026-12-21T07:25:45.094+00:00",
       "asset_id": "CNC-01",
       "event_type": "RuleEvaluated",
       "correlation_id": "EP-0001",
@@ -943,12 +943,12 @@
       }
     },
     {
-      "event_id": "2da85986-077c-563b-86a6-1b0ac9d9c9b5",
-      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "event_id": "91163f73-e6fe-5bc9-b26b-f3824a1e8348",
+      "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
       "sequence": 144,
       "index": 1,
       "simulated_time_s": 144.0,
-      "recorded_at_utc": "2026-12-20T12:54:32.507+00:00",
+      "recorded_at_utc": "2026-12-21T07:25:45.094+00:00",
       "asset_id": "CNC-01",
       "event_type": "AlertRaised",
       "correlation_id": "EP-0001",
@@ -980,12 +980,12 @@
       }
     },
     {
-      "event_id": "0ad571e1-b9e8-5f5d-a32d-355bf5ae030f",
-      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "event_id": "f0c68223-5b88-535d-a411-4d99683a27d0",
+      "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
       "sequence": 144,
       "index": 2,
       "simulated_time_s": 144.0,
-      "recorded_at_utc": "2026-12-20T12:54:32.507+00:00",
+      "recorded_at_utc": "2026-12-21T07:25:45.094+00:00",
       "asset_id": "CNC-01",
       "event_type": "ControlDecision",
       "correlation_id": "EP-0001",
@@ -999,12 +999,12 @@
       }
     },
     {
-      "event_id": "824e3fa7-a31b-5c8b-b3e5-19c52df92a87",
-      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "event_id": "f54c8b66-93cc-5c9d-be71-fa3c70ef9893",
+      "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
       "sequence": 144,
       "index": 3,
       "simulated_time_s": 144.0,
-      "recorded_at_utc": "2026-12-20T12:54:32.507+00:00",
+      "recorded_at_utc": "2026-12-21T07:25:45.094+00:00",
       "asset_id": "CNC-01",
       "event_type": "ControlDecision",
       "correlation_id": "EP-0001",
@@ -1018,12 +1018,12 @@
       }
     },
     {
-      "event_id": "b17ca738-1bdb-5a75-ab43-d9270e2a260d",
-      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "event_id": "6575b088-fca4-5a20-be4c-3b62ce5874b6",
+      "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
       "sequence": 144,
       "index": 4,
       "simulated_time_s": 144.0,
-      "recorded_at_utc": "2026-12-20T12:54:32.507+00:00",
+      "recorded_at_utc": "2026-12-21T07:25:45.094+00:00",
       "asset_id": "CNC-01",
       "event_type": "HealthChanged",
       "correlation_id": "EP-0001",
@@ -1034,12 +1034,12 @@
       }
     },
     {
-      "event_id": "284ac7dc-229c-53aa-8219-654477caa03d",
-      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "event_id": "14524ca5-6675-5146-b0ff-5af73234004b",
+      "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
       "sequence": 310,
       "index": 0,
       "simulated_time_s": 310.0,
-      "recorded_at_utc": "2026-12-20T12:54:49.100+00:00",
+      "recorded_at_utc": "2026-12-21T07:26:01.685+00:00",
       "asset_id": "CNC-01",
       "event_type": "RuleEvaluated",
       "correlation_id": "EP-0001",
@@ -1056,12 +1056,12 @@
       }
     },
     {
-      "event_id": "d7c1d965-b47f-5afa-8e0f-ddccf5d92189",
-      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "event_id": "b045de28-4718-567d-a19b-18d159cf4a0d",
+      "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
       "sequence": 310,
       "index": 1,
       "simulated_time_s": 310.0,
-      "recorded_at_utc": "2026-12-20T12:54:49.100+00:00",
+      "recorded_at_utc": "2026-12-21T07:26:01.685+00:00",
       "asset_id": "CNC-01",
       "event_type": "AlertRaised",
       "correlation_id": "EP-0001",
@@ -1093,12 +1093,12 @@
       }
     },
     {
-      "event_id": "3276fa1e-01e4-5b2c-b7f7-fb576c979ba1",
-      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "event_id": "abdf32e8-7df1-572a-b1c8-dced6a3797f8",
+      "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
       "sequence": 310,
       "index": 2,
       "simulated_time_s": 310.0,
-      "recorded_at_utc": "2026-12-20T12:54:49.100+00:00",
+      "recorded_at_utc": "2026-12-21T07:26:01.685+00:00",
       "asset_id": "CNC-01",
       "event_type": "ControlDecision",
       "correlation_id": "EP-0001",
@@ -1112,12 +1112,12 @@
       }
     },
     {
-      "event_id": "836a906c-ae9b-5943-94a3-1689b8c12d28",
-      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "event_id": "baa14fca-179e-5b5d-8ff9-dc31f63d7ad8",
+      "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
       "sequence": 310,
       "index": 3,
       "simulated_time_s": 310.0,
-      "recorded_at_utc": "2026-12-20T12:54:49.100+00:00",
+      "recorded_at_utc": "2026-12-21T07:26:01.685+00:00",
       "asset_id": "CNC-01",
       "event_type": "WorkOrderChanged",
       "correlation_id": "EP-0001",
@@ -1142,12 +1142,12 @@
       }
     },
     {
-      "event_id": "a27a4a0b-b3ec-5e14-876d-082ab86b8aa3",
-      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "event_id": "87cc7766-3389-5c0f-b9a0-a3167fb06c8a",
+      "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
       "sequence": 310,
       "index": 4,
       "simulated_time_s": 310.0,
-      "recorded_at_utc": "2026-12-20T12:54:49.100+00:00",
+      "recorded_at_utc": "2026-12-21T07:26:01.685+00:00",
       "asset_id": "CNC-01",
       "event_type": "RestartEvaluated",
       "correlation_id": "EP-0001",
@@ -1166,12 +1166,12 @@
       }
     },
     {
-      "event_id": "9b5948ba-f5cf-52fd-9600-07e673bcaabf",
-      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "event_id": "1816a1de-f7a1-54c7-ae5e-5e11e9f6a1e7",
+      "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
       "sequence": 310,
       "index": 5,
       "simulated_time_s": 310.0,
-      "recorded_at_utc": "2026-12-20T12:54:49.100+00:00",
+      "recorded_at_utc": "2026-12-21T07:26:01.685+00:00",
       "asset_id": "CNC-01",
       "event_type": "HealthChanged",
       "correlation_id": "EP-0001",
@@ -1182,12 +1182,12 @@
       }
     },
     {
-      "event_id": "4a518f5e-608a-5309-bae9-eb97eec5e7f9",
-      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "event_id": "2e7c5dbb-6691-5c78-ba62-46b50047f7e9",
+      "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
       "sequence": 310,
       "index": 6,
       "simulated_time_s": 310.0,
-      "recorded_at_utc": "2026-12-20T12:54:49.100+00:00",
+      "recorded_at_utc": "2026-12-21T07:26:01.685+00:00",
       "asset_id": "CNC-01",
       "event_type": "WorkOrderChanged",
       "correlation_id": "EP-0001",
@@ -1212,12 +1212,12 @@
       }
     },
     {
-      "event_id": "7d9d220b-915e-5a64-8a83-ef01f212b3c5",
-      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "event_id": "7f3f738d-3400-5b62-8c1d-25a9ad526a8d",
+      "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
       "sequence": 311,
       "index": 0,
       "simulated_time_s": 311.0,
-      "recorded_at_utc": "2026-12-20T12:54:49.209+00:00",
+      "recorded_at_utc": "2026-12-21T07:26:01.784+00:00",
       "asset_id": "CNC-01",
       "event_type": "MaintenanceProgress",
       "correlation_id": "EP-0001",
@@ -1230,12 +1230,12 @@
       }
     },
     {
-      "event_id": "a14715ac-f2f7-59c9-a1a8-0da27aeec2a6",
-      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "event_id": "ac4a15bd-23b2-5f57-a233-326b0d3099b4",
+      "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
       "sequence": 320,
       "index": 0,
       "simulated_time_s": 320.0,
-      "recorded_at_utc": "2026-12-20T12:54:50.109+00:00",
+      "recorded_at_utc": "2026-12-21T07:26:02.684+00:00",
       "asset_id": "CNC-01",
       "event_type": "MaintenanceProgress",
       "correlation_id": "EP-0001",
@@ -1248,12 +1248,12 @@
       }
     },
     {
-      "event_id": "76752ebd-0f82-578d-9b1f-b3a58dcb43fa",
-      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "event_id": "9fecad83-f371-5ef9-8408-eae42198996b",
+      "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
       "sequence": 320,
       "index": 1,
       "simulated_time_s": 320.0,
-      "recorded_at_utc": "2026-12-20T12:54:50.109+00:00",
+      "recorded_at_utc": "2026-12-21T07:26:02.684+00:00",
       "asset_id": "CNC-01",
       "event_type": "WorkOrderChanged",
       "correlation_id": "EP-0001",
@@ -1278,12 +1278,12 @@
       }
     },
     {
-      "event_id": "9794848c-d442-549f-9e57-916b95dfd2af",
-      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "event_id": "d088b1ba-e4b8-5711-908e-8054964dba5e",
+      "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
       "sequence": 320,
       "index": 2,
       "simulated_time_s": 320.0,
-      "recorded_at_utc": "2026-12-20T12:54:50.109+00:00",
+      "recorded_at_utc": "2026-12-21T07:26:02.684+00:00",
       "asset_id": "CNC-01",
       "event_type": "RestartEvaluated",
       "correlation_id": "EP-0001",
@@ -1302,12 +1302,12 @@
       }
     },
     {
-      "event_id": "8e63c28a-462c-5a83-b604-5a76fd43b456",
-      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "event_id": "0fbe2fd2-b539-5878-8f53-a1318e1b25c6",
+      "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
       "sequence": 354,
       "index": 0,
       "simulated_time_s": 354.0,
-      "recorded_at_utc": "2026-12-20T12:54:53.506+00:00",
+      "recorded_at_utc": "2026-12-21T07:26:06.082+00:00",
       "asset_id": "CNC-01",
       "event_type": "MaintenanceProgress",
       "correlation_id": "EP-0001",
@@ -1322,12 +1322,12 @@
       }
     },
     {
-      "event_id": "20c6e782-54c2-5ae7-8255-a5f3a6c08f48",
-      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "event_id": "04f604a5-6552-5a81-a2b4-aeed8b76b0cb",
+      "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
       "sequence": 354,
       "index": 1,
       "simulated_time_s": 354.0,
-      "recorded_at_utc": "2026-12-20T12:54:53.506+00:00",
+      "recorded_at_utc": "2026-12-21T07:26:06.082+00:00",
       "asset_id": "CNC-01",
       "event_type": "WorkOrderChanged",
       "correlation_id": "EP-0001",
@@ -1354,12 +1354,12 @@
       }
     },
     {
-      "event_id": "d0d50fef-4b4b-5213-9343-1fbd05abc147",
-      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "event_id": "8bbc95fa-3890-533d-bfe2-5960677a63ed",
+      "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
       "sequence": 355,
       "index": 0,
       "simulated_time_s": 355.0,
-      "recorded_at_utc": "2026-12-20T12:54:53.601+00:00",
+      "recorded_at_utc": "2026-12-21T07:26:06.174+00:00",
       "asset_id": "CNC-01",
       "event_type": "MaintenanceProgress",
       "correlation_id": "EP-0001",
@@ -1374,12 +1374,12 @@
       }
     },
     {
-      "event_id": "715d686f-6861-571c-8855-0491628bffb1",
-      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "event_id": "035d16ab-538c-54d1-bf97-6c94db72e987",
+      "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
       "sequence": 355,
       "index": 1,
       "simulated_time_s": 355.0,
-      "recorded_at_utc": "2026-12-20T12:54:53.601+00:00",
+      "recorded_at_utc": "2026-12-21T07:26:06.174+00:00",
       "asset_id": "CNC-01",
       "event_type": "WorkOrderChanged",
       "correlation_id": "EP-0001",
@@ -1406,12 +1406,12 @@
       }
     },
     {
-      "event_id": "b78bb155-c75a-5ba4-9990-532e100121f5",
-      "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+      "event_id": "a3359760-8a61-5bfe-bf99-d4dcea8f483b",
+      "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
       "sequence": 355,
       "index": 2,
       "simulated_time_s": 355.0,
-      "recorded_at_utc": "2026-12-20T12:54:53.601+00:00",
+      "recorded_at_utc": "2026-12-21T07:26:06.174+00:00",
       "asset_id": "CNC-01",
       "event_type": "RestartEvaluated",
       "correlation_id": "EP-0001",

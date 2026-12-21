@@ -37,6 +37,10 @@ namespace Factory.Client
 
         Task<GraphNeighbourhood> GetNeighbourhoodAsync(string assetId, CancellationToken cancel);
         Task<CommandState> GetCommandAsync(string commandId, CancellationToken cancel);
+        Task<AssistantInfo> GetAssistantInfoAsync(CancellationToken cancel);
+
+        /// <summary>The assistant only reads, so it needs no token.</summary>
+        Task<ChatAnswer> AskAsync(ChatRequest request, CancellationToken cancel);
 
         // These change something and need the admin token.
         Task StartRunAsync(StartRunRequest request, CancellationToken cancel);
@@ -69,6 +73,11 @@ namespace Factory.Client
 
         const int MaxAnswerBytes = 8 * 1024 * 1024;
 
+        static readonly TimeSpan Patience = TimeSpan.FromSeconds(15);
+
+        /// <summary>Longer than the backend may wait for a model, so that its own answer arrives.</summary>
+        static readonly TimeSpan ChatPatience = TimeSpan.FromSeconds(130);
+
         readonly HttpClient _http;
         readonly Func<string> _token;
 
@@ -82,7 +91,7 @@ namespace Factory.Client
             _http = new HttpClient(handler)
             {
                 BaseAddress = backend,
-                Timeout = TimeSpan.FromSeconds(15),
+                Timeout = Timeout.InfiniteTimeSpan, // every request has its own
                 MaxResponseContentBufferSize = MaxAnswerBytes,
             };
         }
@@ -115,6 +124,13 @@ namespace Factory.Client
 
         public Task<CommandState> GetCommandAsync(string commandId, CancellationToken cancel) =>
             GetAsync<CommandState>($"api/commands/{Uri.EscapeDataString(commandId)}", cancel);
+
+        public Task<AssistantInfo> GetAssistantInfoAsync(CancellationToken cancel) =>
+            GetAsync<AssistantInfo>("api/chat/info", cancel);
+
+        public async Task<ChatAnswer> AskAsync(ChatRequest request, CancellationToken cancel) =>
+            Decode(await SendAsync(HttpMethod.Post, "api/chat", request, false, cancel, ChatPatience)
+                .ConfigureAwait(false), ContractJson.Read<ChatAnswer>);
 
         public Task StartRunAsync(StartRunRequest request, CancellationToken cancel) =>
             ControlAsync(HttpMethod.Post, "api/runs", request, cancel);
@@ -151,7 +167,8 @@ namespace Factory.Client
             SendAsync(method, path, body, true, cancel);
 
         async Task<string> SendAsync(
-            HttpMethod method, string path, object body, bool control, CancellationToken cancel)
+            HttpMethod method, string path, object body, bool control, CancellationToken cancel,
+            TimeSpan? patience = null)
         {
             using var request = new HttpRequestMessage(method, path);
             if (body != null)
@@ -165,9 +182,11 @@ namespace Factory.Client
                 if (!request.Headers.TryAddWithoutValidation(TokenHeader, token))
                     throw new ApiException("The admin token has characters that can't be sent", 401);
             }
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            limit.CancelAfter(patience ?? Patience);
             try
             {
-                using var answer = await _http.SendAsync(request, cancel).ConfigureAwait(false);
+                using var answer = await _http.SendAsync(request, limit.Token).ConfigureAwait(false);
                 var text = await answer.Content.ReadAsStringAsync().ConfigureAwait(false);
                 if (!answer.IsSuccessStatusCode)
                     throw new ApiException(

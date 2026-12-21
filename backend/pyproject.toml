@@ -7,6 +7,7 @@ dependencies = [
     "alembic>=1.20",
     "asyncpg>=0.32.0",
     "fastapi>=0.168.3",
+    "httpx>=0.29.0",
     "neo4j>=6.4.1",
     "numpy",
     "pydantic>=2",
@@ -25,7 +26,6 @@ rebuild-graph = "factory.api.rebuild:main"
 
 [dependency-groups]
 dev = [
-    "httpx>=0.29.0",
     "import-linter",
     "jsonschema>=4.26.0",
     "mypy",
@@ -79,6 +79,13 @@ source_modules = ["factory.twin"]
 forbidden_modules = ["factory.plant", "factory.runtime"]
 
 [[tool.importlinter.contracts]]
+name = "The assistant reads storage and the graph, and never imports the simulation or the API"
+type = "forbidden"
+source_modules = ["factory.ai"]
+forbidden_modules = ["factory.plant", "factory.twin", "factory.runtime", "factory.api"]
+allow_indirect_imports = true  # storage needs the runtime's record types
+
+[[tool.importlinter.contracts]]
 name = "The plant never depends on the twin or the runtime"
 type = "forbidden"
 source_modules = ["factory.plant"]
@@ -105,6 +112,7 @@ forbidden_modules = [
     "factory.persistence",
     "factory.graph",
     "factory.api",
+    "factory.ai",
     "fastapi",
     "starlette",
     "uvicorn",

@@ -28,12 +28,15 @@ RESPONSES: dict[str, Any] = {
     "health": m.HealthReport,
     "graph-neighborhood": m.GraphNeighbourhood,
     "graph-rows": m.GraphRows,
+    "chat-answer": m.ChatAnswer,
+    "assistant-info": m.AssistantInfo,
 }
 REQUESTS: dict[str, Any] = {
     "command-request": r.CommandRequest,
     "fault-request": r.FaultRequest,
     "start-run-request": r.StartRunRequest,
     "pace-request": r.PaceRequest,
+    "chat-request": r.ChatRequest,
 }
 
 

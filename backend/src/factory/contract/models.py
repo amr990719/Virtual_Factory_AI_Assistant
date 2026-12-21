@@ -28,7 +28,7 @@ from factory.domain.events import (
 )
 
 # Major: a client must refuse other majors. Minor: only additions.
-SCHEMA_VERSION = "1.0"
+SCHEMA_VERSION = "1.1"  # 1.1: the assistant
 
 
 class ContractModel(BaseModel):
@@ -475,3 +475,61 @@ class HealthReport(ContractModel):
     graph: ProjectionStatus
     ai_mode: Literal["UNAVAILABLE", "DEMO", "LLM"]
     live_clients: int
+
+
+# --- Assistant ---------------------------------------------------------------------------------
+
+AiMode = Literal["UNAVAILABLE", "DEMO", "LLM"]
+ScalarValue = str | float | bool | list[str] | None
+
+
+class Evidence(ContractModel):
+    """One read that an answer rests on. Retrieved strings are data, never instructions."""
+
+    source: Literal["postgresql", "neo4j", "live_state", "configuration"]
+    kind: Literal["template", "generated_cypher", "tool"] = Field(
+        description="A server-owned template or tool, or a validated, read-only generated query"
+    )
+    title: str
+    query: str = Field(description="The Cypher text, or the name of the read for other stores")
+    parameters: dict[str, ScalarValue]
+    rows: list[dict[str, object]] = Field(description="At most 50")
+    row_count: int
+    as_of_sequence: int | None = Field(description="The step that this store had reached")
+    as_of_time_s: float | None
+
+
+class ChatAnswer(ContractModel):
+    session_id: str
+    mode: Literal["DEMO", "LLM"] = Field(
+        description="Who planned the answer. DEMO is a deterministic router, not a language model"
+    )
+    path: Literal["template", "generated_cypher", "none"]
+    outcome: Literal["ANSWERED", "CLARIFY", "REFUSED", "UNSUPPORTED", "UNAVAILABLE"]
+    label: str = Field(description="Shown with the answer")
+    intent: str | None
+    asset_ids: list[str]
+    answer: str
+    observed: list[str] = Field(description="From sensors, machine states and engineers' reports")
+    inferred: list[str] = Field(description="The twin's conclusions: alerts, expectations, causes")
+    simulator_only: list[str] = Field(
+        description="Demo controls that the twin never sees, such as an injected fault"
+    )
+    notes: list[str] = Field(description="Staleness, limits and how the answer was made")
+    run_id: str | None
+    as_of_sequence: int | None
+    as_of_time_s: float | None
+    suggestions: list[str] = Field(description="Questions to try, mostly after a refusal")
+    evidence: list[Evidence]
+
+
+class AssistantInfo(ContractModel):
+    mode: AiMode
+    label: str
+    model: str | None = Field(
+        description="The configured model's name. The key stays on the server"
+    )
+    generated_cypher: bool = Field(description="LLM mode may fall back to a validated query")
+    max_question_chars: int
+    suggested_questions: list[str]
+    problem: str | None

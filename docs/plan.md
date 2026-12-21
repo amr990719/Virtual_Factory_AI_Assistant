@@ -8,18 +8,18 @@ The full requirements are in [Spec.md](../Spec.md). Work stops after each milest
 | 2 | Twin: expected model, monitoring, control, maintenance planning, restart interlocks | Done, see [test-results.md](test-results.md) |
 | 3 | PostgreSQL, outbox, Neo4j projection, API, WebSocket, JSON contract | Done, see [test-results.md](test-results.md) |
 | 4 | Unity application | Done, see [test-results.md](test-results.md) |
-| 5 | AI assistant and evaluation set | Next |
-| 6 | Full-stack verification, Windows build, documentation | |
+| 5 | AI assistant and evaluation set | Done, see [test-results.md](test-results.md) |
+| 6 | Full-stack verification, Windows build, documentation | Next |
 
-## Milestone 5 approach
+## Milestone 6 approach
 
-- A bounded LangGraph workflow behind `/api/chat`, with typed, read-only tools over the existing history and graph queries.
-- Deterministic answers with evidence when no model is configured. The choice of model and the key stay on the server.
-- The **Assistant** tab of the Unity application exists and says that there is no assistant yet. It gets the chat and the evidence.
-- An evaluation set with questions whose answers can be checked against the database.
+- Run every demo scenario and the whole Definition of Done against the Compose stack, from a clean checkout.
+- Build the Windows application again and drive it, including the assistant.
+- Finish the documentation for somebody who has never seen the project.
 
 ## Open points
 
+- The assistant's LLM mode has only run with scripted providers. It needs a model endpoint from the owner: a key, or a local model. Then `uv run python ../eval/ai_evaluation.py --live` measures it.
 - No shipped scenario enables the autonomous failure schedule yet. It is tested, but only through test configurations.
 - A dispatched engineer can't be recalled before the inspection ends, even when the fault clears by itself.
 

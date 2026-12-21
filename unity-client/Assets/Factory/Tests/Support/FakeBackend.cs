@@ -109,6 +109,24 @@ namespace Factory.Tests
                 Reason = Decision == CommandStatus.Rejected ? "interlocks open" : null,
             });
 
+        public AssistantInfo Assistant { get; set; } =
+            ContractJson.Read<AssistantInfo>(Fixtures.Example("assistant-info"));
+
+        public ChatAnswer NextAnswer { get; set; } =
+            ContractJson.Read<ChatAnswer>(Fixtures.Example("chat-answer"));
+
+        /// <summary>Every question with its context.</summary>
+        public List<ChatRequest> Questions { get; } = new();
+
+        public Task<AssistantInfo> GetAssistantInfoAsync(CancellationToken cancel) =>
+            Answer("assistant", Assistant);
+
+        public Task<ChatAnswer> AskAsync(ChatRequest request, CancellationToken cancel)
+        {
+            Questions.Add(request);
+            return Answer("ask", NextAnswer);
+        }
+
         public Task StartRunAsync(StartRunRequest request, CancellationToken cancel)
         {
             LastRun = request;

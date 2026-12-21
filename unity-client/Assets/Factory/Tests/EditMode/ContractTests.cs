@@ -50,6 +50,13 @@ namespace Factory.Tests
             ReadStrictly<CommandAccepted>(Fixtures.Example("command-accepted"));
             ReadStrictly<CommandState>(Fixtures.Example("command-state"));
             ReadStrictly<List<WorkOrder>>(Fixtures.Example("work-orders"));
+            ReadStrictly<AssistantInfo>(Fixtures.Example("assistant-info"));
+            var answer = ReadStrictly<ChatAnswer>(Fixtures.Example("chat-answer"));
+            Assert.That(answer.Mode, Is.EqualTo(AiMode.Demo));
+            Assert.That(answer.Outcome, Is.EqualTo(ChatOutcome.Answered));
+            Assert.That(answer.Evidence, Has.Count.GreaterThan(1));
+            Assert.That(answer.Evidence, Has.None.Matches<Evidence>(
+                e => e.Kind == EvidenceKind.Unknown || e.AsOfSequence != 361));
         }
 
         [Test]
@@ -180,6 +187,10 @@ namespace Factory.Tests
             });
             AssertSame("start-run-request", new StartRunRequest { ScenarioId = "cooling_failure" });
             AssertSame("pace-request", new PaceRequest { Pace = 5 });
+            AssertSame("chat-request", new ChatRequest
+            {
+                Question = "Why was CNC-01 stopped?", SelectedAssetId = "CNC-01",
+            });
         }
 
         static void AssertSame(string example, object request)

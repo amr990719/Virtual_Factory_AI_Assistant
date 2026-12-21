@@ -62,6 +62,7 @@ Compose reads `deployment/.env`. Without Compose, the backend reads the variable
 | `FACTORY_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Accepted `Host` headers |
 | `FACTORY_CORS_ORIGINS` | none | Browser origins that may use the API |
 | `FACTORY_TELEMETRY_KEEP_RUNS`, `_STEPS` | `5`, `14400` | See [retention](#retention) |
+| `AI_MODE` and the other `AI_*` | `demo` | The assistant, see [assistant.md](assistant.md#using-a-model) |
 
 ## Security
 
@@ -69,6 +70,7 @@ Compose reads `deployment/.env`. Without Compose, the backend reads the variable
 - Reading needs no token. Everything that changes something needs `X-Admin-Token`.
 - The values in `.env.example` are public. Change them if other people use the computer. The databases keep the password they were created with.
 - Foreign `Host` headers and foreign browser origins are refused, so a web page can't reach the API through the browser. CORS is not a protection against native programs: the token is.
+- The key for a language model (`AI_API_KEY`) stays in the backend. With a hosted model, the questions, the selected asset and the list of asset names leave this computer. Stored readings, events and answers don't.
 
 ## What happens when something fails
 
@@ -81,6 +83,7 @@ Compose reads `deployment/.env`. Without Compose, the backend reads the variable
 | The backend is stopped | The run is marked `ENDED` | The next start begins a new run |
 | The backend crashes | The run stays in the history up to the last committed step | The next start marks it `INTERRUPTED` and begins a new run |
 | A second backend starts on the same database | It takes over with a new run. The first one notices at its next commit and halts | Stop the first one |
+| The language model fails or is slow | The demo router answers that question, and the answer says so. The simulation notices nothing | Automatic, with the next question |
 | The simulation itself fails | The run is marked `FAILED`, state `HALTED`, health 503 | Read the log, then restart |
 
 **A run is never resumed after a restart.** The state of a SimPy simulation can't be stored. The same scenario and seed give the same run again, as long as nobody had intervened.

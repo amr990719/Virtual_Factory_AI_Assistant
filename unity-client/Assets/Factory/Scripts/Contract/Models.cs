@@ -379,7 +379,71 @@ namespace Factory.Contract
         public long? DecidedSequence { get; init; }
     }
 
+    /// <summary>What an answer of the assistant rests on.</summary>
+    public sealed class Evidence
+    {
+        public string Source { get; init; }
+        public EvidenceKind Kind { get; init; }
+        public string Title { get; init; }
+        public string Query { get; init; }
+        public JObject Parameters { get; init; }
+
+        /// <summary>The first rows. `RowCount` says how many there were.</summary>
+        public IReadOnlyList<JObject> Rows { get; init; }
+
+        public int RowCount { get; init; }
+        public long? AsOfSequence { get; init; }
+        public double? AsOfTimeS { get; init; }
+    }
+
+    public sealed class ChatAnswer
+    {
+        public string SessionId { get; init; }
+
+        /// <summary>Who planned this answer. In LLM mode the demo router can step in.</summary>
+        public AiMode Mode { get; init; }
+
+        /// <summary>`template`, `generated_cypher` or `none`.</summary>
+        public string Path { get; init; }
+
+        public ChatOutcome Outcome { get; init; }
+        public string Label { get; init; }
+        public string Intent { get; init; }
+        public IReadOnlyList<string> AssetIds { get; init; }
+        public string Answer { get; init; }
+        public IReadOnlyList<string> Observed { get; init; }
+        public IReadOnlyList<string> Inferred { get; init; }
+        public IReadOnlyList<string> SimulatorOnly { get; init; }
+        public IReadOnlyList<string> Notes { get; init; }
+        public string RunId { get; init; }
+        public long? AsOfSequence { get; init; }
+        public double? AsOfTimeS { get; init; }
+        public IReadOnlyList<string> Suggestions { get; init; }
+        public IReadOnlyList<Evidence> Evidence { get; init; }
+    }
+
+    public sealed class AssistantInfo
+    {
+        public AiMode Mode { get; init; }
+        public string Label { get; init; }
+        public string Model { get; init; }
+        public bool GeneratedCypher { get; init; }
+        public int MaxQuestionChars { get; init; }
+        public IReadOnlyList<string> SuggestedQuestions { get; init; }
+        public string Problem { get; init; }
+    }
+
     // --- Requests. Null values are left out. --------------------------------------------------
+
+    public sealed class ChatRequest
+    {
+        public string Question { get; init; }
+
+        /// <summary>From the last answer, so that a question can refer to it.</summary>
+        public string SessionId { get; init; }
+
+        public string SelectedAssetId { get; init; }
+    }
 
     public sealed class StartRunRequest
     {

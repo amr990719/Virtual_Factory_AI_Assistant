@@ -1,12 +1,12 @@
 [
   {
-    "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+    "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
     "scenario_id": "cooling_failure",
     "seed": 1001,
     "config_version": "4045435c2ba0",
     "status": "RUNNING",
     "end_reason": null,
-    "started_at_utc": "2026-12-20T12:54:18.066+00:00",
+    "started_at_utc": "2026-12-21T07:25:30.691+00:00",
     "ended_at_utc": null,
     "last_sequence": 361,
     "simulated_time_s": 361.0,
@@ -32,14 +32,14 @@
     }
   },
   {
-    "run_id": "9406b90e-bae3-40d3-849f-26cc0ef0e12c",
+    "run_id": "9bb1f84d-1241-4cee-92d7-2fa9cc773d24",
     "scenario_id": "nominal_baseline",
     "seed": 1007,
     "config_version": "4045435c2ba0",
     "status": "ENDED",
     "end_reason": "a new run was started",
-    "started_at_utc": "2026-12-20T12:54:17.783+00:00",
-    "ended_at_utc": "2026-12-20T12:54:18.070+00:00",
+    "started_at_utc": "2026-12-21T07:25:30.555+00:00",
+    "ended_at_utc": "2026-12-21T07:25:30.708+00:00",
     "last_sequence": 1,
     "simulated_time_s": 1.0,
     "production": {

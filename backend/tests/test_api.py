@@ -41,13 +41,13 @@ async def test_the_backend_comes_up_and_describes_itself(database: str) -> None:
         assert health["status"] == "ok"
         assert health["simulation"]["state"] == "RUNNING"
         assert health["persistence"] == {"ok": True, "error": None}
-        assert health["ai_mode"] == "UNAVAILABLE"  # it doesn't exist yet, and says so
+        assert health["ai_mode"] == "DEMO"  # no model is configured
         layout = await api.get("/api/layout")
         assert len(layout["machines"]) == 10 and len(layout["sensors"]) == 20
         scenarios = await api.get("/api/scenarios")
         assert [s["scenario_id"] for s in scenarios] == list(api.backend.config.scenarios)
         state = StateMessage.model_validate(await api.get("/api/snapshot"))
-        assert state.type == "snapshot" and state.schema_version == "1.0"
+        assert state.type == "snapshot" and state.schema_version == "1.1"
         assert state.snapshot.run.scenario_id == "nominal_baseline"
         assert len(state.snapshot.machines) == 10 and len(state.snapshot.sensors) == 20
         (run,) = await api.get("/api/runs")
@@ -99,6 +99,8 @@ MUTATIONS: list[tuple[str, str, dict[str, Any] | None]] = [
     ("PUT", "/api/simulation/pace", {"pace": 10}),
     ("POST", "/api/graph/rebuild", None),
 ]
+# Public although it is a POST: the assistant only reads, and has no tool that writes.
+READ_ONLY_POSTS = {("POST", "/api/chat")}
 
 
 @in_loop
@@ -111,7 +113,7 @@ async def test_every_control_needs_the_admin_token(database: str) -> None:
             for method in methods
             if method != "get"
         }
-        assert declared == {(method, path) for method, path, _ in MUTATIONS}
+        assert declared == {(method, path) for method, path, _ in MUTATIONS} | READ_ONLY_POSTS
         for method, path, body in MUTATIONS:
             for headers in ({}, {"X-Admin-Token": "wrong"}, {"X-Admin-Token": TOKEN + "x"}):
                 response = await api.public.request(method, path, json=body, headers=headers)

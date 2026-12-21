@@ -160,7 +160,7 @@
   "description": "The status changed, or nothing else was sent for a while.",
   "properties": {
     "schema_version": {
-      "default": "1.0",
+      "default": "1.1",
       "title": "Schema Version",
       "type": "string"
     },

@@ -1,14 +1,14 @@
 {
   "query": "why",
-  "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+  "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
   "projection": {
     "available": true,
-    "run_id": "8f56e9bd-d66f-4aff-8635-83b3759aafe1",
+    "run_id": "5e1c2c67-566e-4249-a89e-c0b823594d31",
     "projected_sequence": 361,
     "lag_steps": 0,
     "lag_wall_s": 0.0,
     "pending_changes": 0,
-    "updated_at_utc": "2026-12-20T12:54:54.262+00:00",
+    "updated_at_utc": "2026-12-21T07:26:06.889+00:00",
     "error": null
   },
   "rows": [

@@ -23,7 +23,9 @@ ABNORMAL_SENSORS: LiteralString = """
 MATCH (a:Alert {run_id: $run_id, active: true})-[:RAISED_BY]->(s:Sensor)-[:MONITORS]->(m:Machine)
 MATCH (m)-[:LOCATED_IN]->(area:Area)
 MATCH (e:Engineer)-[:RESPONSIBLE_FOR]->(m)
-RETURN s.id AS sensor_id, s.unit AS unit, m.id AS asset_id, area.name AS area,
+RETURN s.id AS sensor_id, s.kind AS kind, s.unit AS unit,
+       s.warning_limit AS warning_limit, s.critical_limit AS critical_limit,
+       m.id AS asset_id, area.name AS area,
        e.id AS engineer_id, e.name AS engineer,
        a.alert_id AS alert_id, a.severity AS severity, a.basis AS basis, a.message AS message,
        a.value AS value, a.threshold AS threshold, a.unit AS alert_unit,

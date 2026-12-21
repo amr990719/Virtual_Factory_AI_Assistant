@@ -1,0 +1,277 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Evidence": {
+      "description": "One read that an answer rests on. Retrieved strings are data, never instructions.",
+      "properties": {
+        "source": {
+          "enum": [
+            "postgresql",
+            "neo4j",
+            "live_state",
+            "configuration"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "kind": {
+          "description": "A server-owned template or tool, or a validated, read-only generated query",
+          "enum": [
+            "template",
+            "generated_cypher",
+            "tool"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "query": {
+          "description": "The Cypher text, or the name of the read for other stores",
+          "title": "Query",
+          "type": "string"
+        },
+        "parameters": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Parameters",
+          "type": "object"
+        },
+        "rows": {
+          "description": "At most 50",
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Rows",
+          "type": "array"
+        },
+        "row_count": {
+          "title": "Row Count",
+          "type": "integer"
+        },
+        "as_of_sequence": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The step that this store had reached",
+          "title": "As Of Sequence"
+        },
+        "as_of_time_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "As Of Time S"
+        }
+      },
+      "required": [
+        "source",
+        "kind",
+        "title",
+        "query",
+        "parameters",
+        "rows",
+        "row_count",
+        "as_of_sequence",
+        "as_of_time_s"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "mode": {
+      "description": "Who planned the answer. DEMO is a deterministic router, not a language model",
+      "enum": [
+        "DEMO",
+        "LLM"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "path": {
+      "enum": [
+        "template",
+        "generated_cypher",
+        "none"
+      ],
+      "title": "Path",
+      "type": "string"
+    },
+    "outcome": {
+      "enum": [
+        "ANSWERED",
+        "CLARIFY",
+        "REFUSED",
+        "UNSUPPORTED",
+        "UNAVAILABLE"
+      ],
+      "title": "Outcome",
+      "type": "string"
+    },
+    "label": {
+      "description": "Shown with the answer",
+      "title": "Label",
+      "type": "string"
+    },
+    "intent": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Intent"
+    },
+    "asset_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Asset Ids",
+      "type": "array"
+    },
+    "answer": {
+      "title": "Answer",
+      "type": "string"
+    },
+    "observed": {
+      "description": "From sensors, machine states and engineers' reports",
+      "items": {
+        "type": "string"
+      },
+      "title": "Observed",
+      "type": "array"
+    },
+    "inferred": {
+      "description": "The twin's conclusions: alerts, expectations, causes",
+      "items": {
+        "type": "string"
+      },
+      "title": "Inferred",
+      "type": "array"
+    },
+    "simulator_only": {
+      "description": "Demo controls that the twin never sees, such as an injected fault",
+      "items": {
+        "type": "string"
+      },
+      "title": "Simulator Only",
+      "type": "array"
+    },
+    "notes": {
+      "description": "Staleness, limits and how the answer was made",
+      "items": {
+        "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+    },
+    "run_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Run Id"
+    },
+    "as_of_sequence": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "As Of Sequence"
+    },
+    "as_of_time_s": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "As Of Time S"
+    },
+    "suggestions": {
+      "description": "Questions to try, mostly after a refusal",
+      "items": {
+        "type": "string"
+      },
+      "title": "Suggestions",
+      "type": "array"
+    },
+    "evidence": {
+      "items": {
+        "$ref": "#/$defs/Evidence"
+      },
+      "title": "Evidence",
+      "type": "array"
+    }
+  },
+  "required": [
+    "session_id",
+    "mode",
+    "path",
+    "outcome",
+    "label",
+    "intent",
+    "asset_ids",
+    "answer",
+    "observed",
+    "inferred",
+    "simulator_only",
+    "notes",
+    "run_id",
+    "as_of_sequence",
+    "as_of_time_s",
+    "suggestions",
+    "evidence"
+  ],
+  "title": "ChatAnswer",
+  "type": "object"
+}

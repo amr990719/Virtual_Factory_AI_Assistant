@@ -21,6 +21,10 @@ Watching needs no token. Another address can be entered in the settings, or give
 | Select an asset | Click it on the floor, in the list or in the graph |
 | See the closed loop | Choose **Cooling failure**, press the button below it, choose 10×, and select CNC-01 |
 | Cause a fault in the current run | Choose the fault and its target, then **Inject** |
+| Ask a question | **Assistant** tab: press a suggestion, or type and press Enter. "This machine" is the selected one, "it" the one of the last answer |
+| See what an answer rests on | Open the entries below it: the query, its parameters, the rows, and up to which step they are complete |
+
+The header and the Assistant tab always say who answers: **demo mode** (fixed rules, no language model) or **language model**. The assistant only reads. It refuses commands, also when an admin token is set. See [assistant.md](assistant.md).
 
 Health always has a symbol and words besides its colour. A violet badge is an assumption of the twin, for example *Twin: cooling suspected*. The lights on the machines mean: green runs, amber waits or needs attention, red is stopped or critical, blue is in maintenance.
 
@@ -36,7 +40,8 @@ The housing of a CNC glows with its **measured** temperature. The green line in 
 | *Command*: waits for the next step | The backend has accepted the command, but decides only when the simulation goes on, for example after a pause |
 | Incompatible | Backend and application have different major contract versions |
 | The graph can't be shown | Neo4j is missing. Everything else goes on |
-| Assistant not available | It comes with Milestone 5 |
+| Assistant not available | It is switched off with `AI_MODE=off` |
+| No answer | The question failed, with the reason. Ask again |
 
 ## Structure
 

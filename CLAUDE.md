@@ -15,6 +15,8 @@ uv run lint-imports                      # boundary contracts
 uv run factory-sim list
 uv run factory-sim run cooling_failure --out runs/demo
 uv run python ../eval/twin_evaluation.py   # rewrites eval/reports/twin.md, takes minutes
+uv run python ../eval/ai_evaluation.py     # rewrites eval/reports/ai.md, needs the databases
+uv run python ../eval/cypher_fuzz.py       # after changing ai/cypher.py, needs the databases
 uv run factory-contract                  # after changing factory/contract/: rewrites the schemas
 uv run python -m factory.persistence.migrate "what changed"   # after changing tables.py
 ```
@@ -39,6 +41,7 @@ If another virtual environment is active, unset `VIRTUAL_ENV` first.
 - `backend/src/factory/runtime/`: the simulation owner and wall-clock pacing.
 - `backend/src/factory/persistence/`: PostgreSQL tables, migrations, history, outbox.
 - `backend/src/factory/graph/`: the Neo4j projection and its queries.
+- `backend/src/factory/ai/`: the assistant: guard, router, plans, Cypher validator, tools. See `docs/assistant.md`.
 - `backend/src/factory/contract/`: what clients see. Documented in `docs/contract/`.
 - `backend/src/factory/api/`: FastAPI, the live WebSocket and the process that hosts it all.
 - `backend/tests/capture_recordings.py`: records the Unity tests' runs. Rerun after changing the plant, the twin or the contract.
@@ -67,5 +70,6 @@ If another virtual environment is active, unset `VIRTUAL_ENV` first.
 - A step is published only after its transaction has been committed.
 - Graph writes must be idempotent and ignore older outbox entries. Queries about a run filter on `run_id`.
 - Every API route that changes something belongs to the `controls` router, which checks the admin token.
+- The assistant's model only plans. It never gets stored data, and its Cypher passes `ai/cypher.py`.
 - Record notable decisions in `docs/adr/`.
 - Never report a check as passed without running it. A skipped test is not a pass.

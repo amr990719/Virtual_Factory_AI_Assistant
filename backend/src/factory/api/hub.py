@@ -65,6 +65,10 @@ class LiveHub:
         if self._clients:
             self._send_all(self._status_message())
 
+    @property
+    def latest(self) -> m.Snapshot | None:
+        return self._latest
+
     def snapshot(self) -> m.StateMessage | None:
         """The whole current state, or None before the first committed step."""
         if self._latest is None:

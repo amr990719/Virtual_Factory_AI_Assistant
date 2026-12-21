@@ -22,7 +22,19 @@ services:
       FACTORY_CORS_ORIGINS: ${FACTORY_CORS_ORIGINS:-}
       FACTORY_TELEMETRY_KEEP_RUNS: ${FACTORY_TELEMETRY_KEEP_RUNS:-5}
       FACTORY_TELEMETRY_KEEP_STEPS: ${FACTORY_TELEMETRY_KEEP_STEPS:-14400}
+      AI_MODE: ${AI_MODE:-demo}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_STRUCTURED_OUTPUT: ${AI_STRUCTURED_OUTPUT:-json_schema}
+      AI_ALLOW_GENERATED_CYPHER: ${AI_ALLOW_GENERATED_CYPHER:-true}
+      AI_TIMEOUT_S: ${AI_TIMEOUT_S:-20}
+      AI_MAX_TOKENS: ${AI_MAX_TOKENS:-400}
+      AI_TOKEN_LIMIT_FIELD: ${AI_TOKEN_LIMIT_FIELD:-max_tokens}
+      AI_SEND_TEMPERATURE: ${AI_SEND_TEMPERATURE:-true}
+      AI_MAX_QUESTIONS_PER_MINUTE: ${AI_MAX_QUESTIONS_PER_MINUTE:-60}
     ports: ["127.0.0.1:${API_PORT:-8000}:8000"]
+    extra_hosts: ["host.docker.internal:host-gateway"]  # a local model, on Linux too
     depends_on:
       postgres: {condition: service_healthy}
       neo4j: {condition: service_started}  # optional for the simulation, so not waited for

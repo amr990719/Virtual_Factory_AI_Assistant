@@ -47,6 +47,10 @@ namespace Factory.Contract
 
     public enum AiMode { Unknown, Unavailable, Demo, Llm }
 
+    public enum ChatOutcome { Unknown, Answered, Clarify, Refused, Unsupported, Unavailable }
+
+    public enum EvidenceKind { Unknown, Template, GeneratedCypher, Tool }
+
     public enum CommandStatus { Unknown, Queued, Applied, Rejected }
 
     public enum MessageType { Unknown, Snapshot, Update, Status }
