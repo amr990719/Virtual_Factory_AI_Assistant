@@ -19,7 +19,7 @@ The full requirements are in [Spec.md](../Spec.md). Work stops after each milest
 
 ## Open points
 
-- The assistant's LLM mode has been measured with one real model, Qwen3 32B on Amazon Bedrock: templates work, generated queries don't. A stronger model hasn't been tried. With this one, generated queries should be switched off.
+- The assistant's LLM mode has been measured with one real model, Qwen3 32B on Amazon Bedrock: templates work. Its generated queries are mostly right since the prompt was fixed (2026-12-22), but it often picks a template instead of writing one, and the wording that decides this trades template phrasings against generated queries. A stronger model hasn't been tried.
 - No shipped scenario enables the autonomous failure schedule yet. It is tested, but only through test configurations.
 - A dispatched engineer can't be recalled before the inspection ends, even when the fault clears by itself.
 

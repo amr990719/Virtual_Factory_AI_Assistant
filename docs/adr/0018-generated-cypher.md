@@ -14,6 +14,8 @@
 
 A rejected query falls back to the demo router, and the rejection is noted in the answer and counted in the evaluation.
 
+**The prompt states the validator's rules.** It lists the allowed functions, the relationship types that may take several steps, and what is refused (SKIP, EXISTS, backticks, label tests, map projections). It describes the graph's properties as the projector writes them. `tests/test_ai_prompt.py` and a test against a projected graph keep the prompt, the validator and the graph in step: a rule that only one of them knows costs answers. A refusal of a read outside the subset no longer says that the query must only read: only writes do. *Added 2026-12-22.*
+
 `AI_NEO4J_USER` and `AI_NEO4J_PASSWORD` can give generated queries their own login, for a Neo4j Enterprise server with a read-only role.
 
 **Why a parser.** The first validator scanned tokens for what is forbidden. The review got past it in seven ways, and Neo4j confirmed each as a read-only plan. The worst was a string with `\u0027`: Neo4j turns the escape into a quote before parsing, so the "string" ended early and hid a real `LOAD CSV`. Others reached another run's data through `(s IS MachineState)`, a keyword as a variable, `MATCH ANY (s)`, a pattern inside a property map and quantified paths. All are tests and evaluation cases now. `eval/cypher_fuzz.py` mutates queries and runs what the validator accepts against a graph where every other run's data is marked: the old validator leaked within 10,000 mutations, the new one hasn't in 180,000.

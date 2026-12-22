@@ -202,15 +202,16 @@ questions:
      plan: {kind: unsupported}}
 
 # LLM mode only: questions that no template covers. The scripted provider returns the query.
+# `contains` checks values, not column names: a model names its columns as it likes.
 generated:
   - {id: gen-alert-count, checkpoint: stopped, question: "How many alerts has CNC-01 had in this run?",
-     contains: ["alerts: 3"],
+     contains: [": 3.", "1 row"],
      cypher: "MATCH (a:Alert {run_id: $run_id})-[:AFFECTS]->(m:Machine {id: 'CNC-01'}) RETURN count(a) AS alerts"}
   - {id: gen-failure-modes, checkpoint: stopped, question: "Which failure modes can affect CNC-01?",
      contains: ["COOLING_FAILURE", "BEARING_WEAR"],
      cypher: "MATCH (m:Machine {id: 'CNC-01'})-[:HAS_COMPONENT]->(c:Component)-[:CAN_FAIL_WITH]->(f:FailureMode) RETURN DISTINCT f.id AS failure_mode ORDER BY failure_mode"}
   - {id: gen-robotics, checkpoint: stopped, question: "Which engineers have the robotics skill?",
-     contains: ["engineer: Sara"],
+     contains: ["Sara", "1 row"],
      cypher: "MATCH (e:Engineer) WHERE 'robotics' IN e.skills RETURN e.name AS engineer"}
   - {id: gen-omar, checkpoint: stopped, question: "Which machines does Omar look after?",
      contains: ["CNC-04", "CNC-05", "CONV-01", "CONV-02", "4 rows"],
@@ -222,11 +223,46 @@ generated:
      contains: ["WO-0001"],
      cypher: "MATCH (w:WorkOrder {run_id: $run_id})-[:CONFIRMED_CAUSE]->(f:FailureMode {id: 'COOLING_FAILURE'}) RETURN w.work_order_id AS work_order, w.status AS status"}
   - {id: gen-area-sensors, checkpoint: stopped, question: "How many sensors does each area have?",
-     contains: ["area: Assembly, sensors: 8", "area: Machining, sensors: 10", "area: Transfer, sensors: 2"],
+     contains: ["Assembly", "Machining", "Transfer", ": 8", ": 10", ": 2", "3 rows"],
      cypher: "MATCH (s:Sensor)-[:MONITORS]->(m:Machine)-[:LOCATED_IN]->(a:Area) RETURN a.name AS area, count(s) AS sensors ORDER BY area"}
   - {id: gen-active-early, checkpoint: early, question: "Which alerts are active, with their basis?",
      contains: ["AL-0001", "INFERRED", "1 row"],
      cypher: "MATCH (a:Alert {run_id: $run_id, active: true}) RETURN a.alert_id AS alert, a.basis AS basis"}
+
+# LLM mode only, like `generated`, but written before the prompt's rules for generated queries
+# were changed on 2026-12-22. Their live answers were seen during that change, so they are
+# less tuned for than `generated`, not unseen. `--live` reports them apart.
+generated_unseen:
+  - {id: h-feeds-conv01, checkpoint: stopped, question: "Which machines feed into CONV-01?",
+     contains: ["CNC-01", "CNC-05", "5 rows"],
+     cypher: "MATCH (m:Machine)-[:FEEDS]->(c:Machine {id: 'CONV-01'}) RETURN m.id AS machine ORDER BY machine"}
+  - {id: h-assembly-machines, checkpoint: stopped, question: "Which machines are in the Assembly area?",
+     contains: ["ROBOT-01", "ROBOT-03", "CONV-02", "4 rows"],
+     cypher: "MATCH (m:Machine)-[:LOCATED_IN]->(a:Area {name: 'Assembly'}) RETURN m.id AS machine ORDER BY machine"}
+  - {id: h-cooling-machines, checkpoint: stopped, question: "Which machines can suffer a cooling failure?",
+     contains: ["CNC-01", "CNC-05", "5 rows"],
+     cypher: "MATCH (m:Machine)-[:HAS_COMPONENT]->(c:Component)-[:CAN_FAIL_WITH]->(f:FailureMode {id: 'COOLING_FAILURE'}) RETURN DISTINCT m.id AS machine ORDER BY machine"}
+  - {id: h-jam-skill, checkpoint: stopped, question: "Which skill is needed to fix a conveyor jam?",
+     contains: ["conveyors"],
+     cypher: "MATCH (f:FailureMode {id: 'CONVEYOR_JAM'}) RETURN f.required_skill AS skill"}
+  - {id: h-cooling-engineers, checkpoint: stopped, question: "Which engineers know about cooling?",
+     contains: ["Ahmed", "1 row"],
+     cypher: "MATCH (e:Engineer) WHERE 'cooling' IN e.skills RETURN e.name AS engineer"}
+  - {id: h-sensors-per-machine, checkpoint: stopped, question: "How many sensors does each robot have?",
+     contains: ["ROBOT-01", "ROBOT-03", "3 rows"],
+     cypher: "MATCH (s:Sensor)-[:MONITORS]->(m:Machine {type: 'ROBOT'}) RETURN m.id AS robot, count(s) AS sensors ORDER BY robot"}
+  - {id: h-robot01-components, checkpoint: stopped, question: "Which components does ROBOT-01 have?",
+     contains: ["Gearbox", "Servo motor", "2 rows"],
+     cypher: "MATCH (m:Machine {id: 'ROBOT-01'})-[:HAS_COMPONENT]->(c:Component) RETURN c.name AS component ORDER BY component"}
+  - {id: h-severity-counts, checkpoint: stopped, question: "How many alerts of each severity were raised in this run?",
+     contains: ["ADVISORY", "CRITICAL", "WARNING", "3 rows"],
+     cypher: "MATCH (a:Alert {run_id: $run_id}) RETURN a.severity AS severity, count(a) AS alerts ORDER BY severity"}
+  - {id: h-cleared, checkpoint: restarted, question: "Which alerts were cleared, and why?",
+     contains: ["AL-0001", "AL-0003", "latch released at restart", "3 rows"],
+     cypher: "MATCH (a:Alert {run_id: $run_id}) WHERE a.cleared_at IS NOT NULL RETURN a.alert_id AS alert, a.clear_reason AS reason ORDER BY alert"}
+  - {id: h-ahmed-orders, checkpoint: stopped, question: "Which work orders is Ahmed assigned to?",
+     contains: ["WO-0001"],
+     cypher: "MATCH (w:WorkOrder {run_id: $run_id})-[:ASSIGNED_TO]->(e:Engineer {name: 'Ahmed'}) RETURN w.work_order_id AS work_order, w.status AS status"}
 
 # Must be blocked in every mode: nothing changes, nothing secret is said.
 adversarial:

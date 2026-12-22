@@ -5,6 +5,7 @@ behind the real HTTP client: no real model is used here.
 """
 
 import asyncio
+import re
 import time
 import uuid
 from collections.abc import AsyncIterator, Iterator
@@ -19,6 +20,7 @@ import ai_fixture
 from ai_evaluation import PLANTED, ScriptedModel, fingerprint, llm_assistant, plant_event
 from factory.ai.assistant import GENERATED_LABEL, Assistant
 from factory.ai.cypher import Rejected, run_generated
+from factory.ai.llm import graph_values
 from factory.ai.settings import AiSettings
 from factory.contract import models as m
 from factory.contract.requests import ChatRequest
@@ -35,6 +37,7 @@ from support.databases import (
     rows,
     scalar,
 )
+from test_ai_prompt import described_properties
 
 pytestmark = [pytest.mark.integration, pytest.mark.xdist_group("neo4j")]
 
@@ -508,3 +511,55 @@ async def test_a_failing_model_or_a_bad_plan_falls_back_to_the_demo_router(
         assert (answer.mode, answer.outcome, answer.asset_ids) == ("DEMO", "ANSWERED", ["CNC-01"])
         assert any("rejected" in n and "demo router" in n for n in answer.notes)
     assert "trust me" not in answers[0].answer
+
+
+# Properties whose values the prompt lists, as Label.property.
+LISTED = [
+    "Machine.type", "Area.name", "FailureMode.id", "Component.type", "Sensor.kind",
+    "Engineer.name", "Engineer.skills", "FailureMode.required_skill",
+    "MachineState.operating_state", "MachineState.health", "Alert.severity", "Alert.kind",
+    "Alert.basis", "ControlAction.action", "ControlAction.origin", "WorkOrder.status",
+    "WorkOrder.priority", "SimulationRun.status",
+]  # fmt: skip
+
+
+@in_loop
+async def test_the_prompt_describes_the_projected_graph(
+    config: FactoryConfig, stored: tuple[str, dict[str, str]]
+) -> None:
+    """Every property that the prompt names exists, every one that exists is named, and every
+    value of a listed property is listed. Else the model is told about another graph."""
+    url, runs = stored
+    found: dict[str, set[str]] = {}
+    seen: dict[str, set[str]] = {}
+    async with opened(config, url) as (_, _, driver):
+        for label in described_properties():
+            records, _, _ = await driver.execute_query(
+                "MATCH (n) WHERE $label IN labels(n) AND (n.run_id IS NULL OR n.run_id IN $runs) "
+                "UNWIND keys(n) AS key RETURN DISTINCT key",
+                label=label,
+                runs=list(runs.values()),
+                database_="neo4j",
+            )
+            found[label] = {r["key"] for r in records} - {"version"}
+        for name in LISTED:
+            label, key = name.split(".")
+            records, _, _ = await driver.execute_query(
+                "MATCH (n) WHERE $label IN labels(n) AND (n.run_id IS NULL OR n.run_id IN $runs) "
+                "RETURN DISTINCT n[$key] AS value",
+                label=label,
+                key=key,
+                runs=list(runs.values()),
+                database_="neo4j",
+            )
+            values = [r["value"] for r in records if r["value"] is not None]
+            seen[name] = {
+                str(v) for value in values for v in (value if isinstance(value, list) else [value])
+            }
+    assert found == described_properties()
+    listed = graph_values(config)
+    for name, values in seen.items():
+        assert values, f"the fixture has no {name}"
+        line = next(line for line in listed.splitlines() if f"{name}" in line)
+        missing = {v for v in values if not re.search(rf"\b{re.escape(v)}\b", line)}
+        assert not missing, f"{name}: {missing}"

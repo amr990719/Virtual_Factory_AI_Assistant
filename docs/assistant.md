@@ -41,11 +41,11 @@ Time windows end at the latest step ("the last five minutes"). For another perio
 
 The demo router matches words, so it won't understand every phrasing. It then says that it can't answer and suggests questions. The [evaluation](../eval/reports/ai.md) measures this with phrasings that somebody else wrote.
 
-**Generated queries.** In LLM mode, when no template fits, the model may write a read-only Cypher query against the graph schema it is given. The server checks it ([ADR 0018](adr/0018-generated-cypher.md)) and runs it with a timeout, a limit on the work per row and at most 50 rows, in a transaction that is always rolled back. The answer is labelled "Generated query (validated, read-only)" and shows the query. Switch this off with `AI_ALLOW_GENERATED_CYPHER=false`. No query is ever written for PostgreSQL.
+**Generated queries.** In LLM mode, when no template fits, the model may write a read-only Cypher query against the graph schema it is given, with the values that the graph's fixed properties take (area names, failure modes, engineers and their skills, statuses). These come from the configuration, not from a run. The server checks it ([ADR 0018](adr/0018-generated-cypher.md)) and runs it with a timeout, a limit on the work per row and at most 50 rows, in a transaction that is always rolled back. The answer is labelled "Generated query (validated, read-only)" and shows the query. Switch this off with `AI_ALLOW_GENERATED_CYPHER=false`. No query is ever written for PostgreSQL.
 
 **Stale or missing graph.** If the graph is behind the committed state, the answer says how many steps, and up to which step it is complete. If the graph is unavailable, location, downstream and sensor questions are answered from the configuration and PostgreSQL, and the answer says so.
 
-**Stored text is data.** Event summaries and alert messages are shown as found, never followed, and never sent to the model. The model sees only the question, the selected asset, and the earlier questions of the session with their intents and the assets the user named.
+**Stored text is data.** Event summaries and alert messages are shown as found, never followed, and never sent to the model. The model sees only the question, the selected asset, and the earlier questions of the session with their intents and the assets the user named, and, for generated queries, the graph schema and the configuration's fixed values.
 
 ## Using a model
 
@@ -74,7 +74,7 @@ A local model works as well, and needs no key. With [Ollama](https://ollama.com)
 
 Check a model before relying on it: `uv run python ../eval/ai_evaluation.py --live` asks the evaluation's questions through the configured endpoint, about 110 requests, and reports what the model got right. It reads the `AI_*` lines of `deployment/.env`; environment variables come first. Answers that the demo router had to give count as wrong, and if the endpoint can't be used for the first question, it stops and says why. It also asks the model to plan the reviewer's phrasings. The model must handle structured output; if it ignores `json_schema`, try `json_object`.
 
-Amazon Bedrock works through its OpenAI-compatible endpoint, with a Bedrock API key as `AI_API_KEY`: `AI_BASE_URL=https://bedrock-runtime.<region>.amazonaws.com/openai/v1`. A query that a model puts into a template plan, or an intent in a plan of another kind, is dropped: it would never be used. Qwen3 32B there planned 48 of 53 template questions right, but none of the 8 generated queries, and one of its queries returned a wrong count ([test results](test-results.md)). With a model like that, set `AI_ALLOW_GENERATED_CYPHER=false`: the questions that need a generated query are then called unsupported, which is better than a wrong answer.
+Amazon Bedrock works through its OpenAI-compatible endpoint, with a Bedrock API key as `AI_API_KEY`: `AI_BASE_URL=https://bedrock-runtime.<region>.amazonaws.com/openai/v1`. A query that a model puts into a template plan, or an intent in a plan of another kind, is dropped: it would never be used. Qwen3 32B there plans 47 to 48 of 53 template questions right. Of the 18 questions that need a generated query it answers about half: the queries it writes are now mostly right, but it often picks a template that answers part of the question instead ([test results](test-results.md)). Where it does, the answer is about something else, not a wrong number. If that isn't good enough, set `AI_ALLOW_GENERATED_CYPHER=false`: the questions that need a generated query are then called unsupported.
 
 ## Evaluation
 

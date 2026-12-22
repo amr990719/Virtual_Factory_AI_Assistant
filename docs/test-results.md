@@ -100,6 +100,41 @@ Qwen3 32B (`qwen.qwen3-32b-v1:0`) on Amazon Bedrock, through its OpenAI-compatib
 - About 290 requests in all. A request sent about 1,300 to 1,500 input tokens, most of them read from Bedrock's prompt cache, and got 40 to 180 output tokens back.
 - One new test, and three deliberate bugs in the new code, which the tests catch. 626 backend tests pass.
 
+### The prompt for generated queries (2026-12-22)
+
+The model's instructions for generated queries didn't match the graph or the validator. They named no values, so the model guessed spellings (`'cooling failure'`, never found). Several properties were missing, such as `Alert.kind`, `Alert.expected` and every time of a work order. They forbade paths of several steps, which the validator allows, and they didn't say which functions are allowed. And their first example filtered on `a.active`, which the model copied into "How many alerts has CNC-01 had?" and answered 2 instead of 3.
+
+What changed:
+- The prompt describes the graph as the projector writes it and lists the values of its fixed properties from the configuration (ADR 0017).
+- It states the validator's rules: the function list, paths along topology relationships, what is refused, lists tested with `IN`, and relationships written without a direction when unsure.
+- Two new examples. The second returns a failure mode's required skill, which one of the 10 new questions below also asks for.
+- A generated or unsupported plan's assets and reference are dropped like its other unused fields. A refusal of a read outside the subset no longer says the query must only read.
+- `tests/test_ai_prompt.py` and a test against a projected graph keep the prompt, the validator and the graph in step (ADR 0018).
+
+**Measurement.** Before changing anything, I wrote 10 more questions that need a generated query and checked their expected answers with my own queries. They are `generated_unseen` in `eval/ai_questions.yaml`. Each of the 18 questions was asked twice. The grading checks values, not column names: two correct answers had failed only because the model named a column `alert_count`.
+
+| Prompt | The 8 questions used before | The 10 written first |
+|---|---|---|
+| Before | 1 / 16 | 2 / 20 |
+| Schema, values and rules fixed | 14 / 16 | 17 / 20 |
+
+The 10 new questions were seen while the prompt was written, so they flatter it a little too. Still, the queries the model writes are now mostly right.
+
+**The trade-off.** That version also made the model write queries for questions that templates answer. The reviewer's phrasings fell from 37 to 32 of 40. The sentence that tells the model when a template fits decides this, so the full live evaluation was run with three versions of it:
+
+| How the prompt says when a template fits | Templates | Generated (8) | Generated (10 new) | Phrasings, supported | Phrasings, unanswerable |
+|---|---|---|---|---|---|
+| Before any change | 48 / 53 | 0 / 8 | not asked | 37 / 40 | 7 / 10 |
+| "A question that starts from something else is no template" | 47 / 53 | 7 / 8 | 9 / 10 | 32 / 40 | 8 / 10 |
+| "Prefer a template", "unsupported if the data has nothing" | 48 / 53 | 2 / 8 | 2 / 10 | 39 / 40 | 10 / 10 |
+| The original sentence (kept), first run | 48 / 53 | 4 / 8 | 6 / 10 | 36 / 40 | 9 / 10 |
+| The same, second run (in the report) | 47 / 53 | 4 / 8 | 5 / 10 | 37 / 40 | 9 / 10 |
+
+Before the last two runs, I set the rule for choosing: no fall below the old template and phrasing scores, then the most generated questions answered. The original sentence meets it. A run of the same prompt varies by one or two questions. The reviewer's phrasings were looked at while choosing, so they are no longer quite unseen. With Qwen3 32B the choice between a template and a query remains the weak point. When it picks a template for a query question, the answer is about something else, such as downstream instead of upstream machines. It isn't a wrong number.
+
+- About 570 requests, each with about 2,000 to 2,500 input tokens: the prompt is longer now.
+- 21 new tests. Nine deliberate bugs in the new code were all caught: the first try missed one, that the assistant passes the values to the model, and a test was added for it. `eval/cypher_fuzz.py`: 40,000 mutations, no leaks, escapes or unbounded queries. 647 backend tests pass; lint, format, types and the 6 import contracts are clean.
+
 ### Not verified
 
 - A stronger model, `bedrock-mantle` (which AWS recommends for new Chat Completions work) and `json_object` output.

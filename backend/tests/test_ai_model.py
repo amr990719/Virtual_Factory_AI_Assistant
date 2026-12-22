@@ -14,7 +14,7 @@ import pytest
 
 from factory.ai.assistant import Assistant, AssistantOff, Busy, _Result
 from factory.ai.llm import LlmPlanner, ModelError, Turn, parse_plan
-from factory.ai.plan import InvalidPlan
+from factory.ai.plan import InvalidPlan, check_plan
 from factory.ai.sessions import IDLE_S, MAX_TURNS, Session, Sessions
 from factory.ai.settings import AiSettings
 from factory.contract import models as m
@@ -167,6 +167,15 @@ def test_fields_that_the_kind_does_not_use_are_dropped() -> None:
     assert parse_plan({"content": json.dumps(refused)}, "stop").intent is None
     generated = parse_plan({"content": json.dumps({**GENERATED, "intent": "LOCATION"})}, "stop")
     assert generated.intent is None and generated.cypher == GENERATED["cypher"]
+    # Only a template reads the plan's assets: a query names its own.
+    for kind in ("generated_cypher", "unsupported"):
+        named = {**GENERATED, "kind": kind, "asset_ids": ["CNC-77"], "reference": "NONE"}
+        plan = parse_plan({"content": json.dumps(named)}, "stop")
+        assert (plan.asset_ids, plan.reference) == ([], "NONE")
+    # A template's are still checked.
+    template = parse_plan({"content": json.dumps({**LOCATION, "reference": "NONE"})}, "stop")
+    with pytest.raises(InvalidPlan, match="takes no asset_ids"):
+        check_plan(template, {"CNC-01"}, True)
 
 
 @pytest.mark.parametrize(
@@ -275,6 +284,19 @@ def test_the_time_limit_covers_waiting_for_a_free_slot(config: FactoryConfig) ->
 
     for result in asyncio.run(run()):
         assert result.mode == "DEMO" and any("no answer within 0.3 s" in n for n in result.notes)
+
+
+def test_the_model_is_told_the_values_of_the_graph_only_for_generated_queries(
+    config: FactoryConfig,
+) -> None:
+    """Without them it guesses spellings, such as 'cooling failure' for COOLING_FAILURE."""
+    for generated in (True, False):
+        endpoint = Endpoint(lambda _: completion(LOCATION))
+        asking = assistant(config, endpoint, allow_generated_cypher=generated)
+        asyncio.run(asking._plan("Where is CNC-01?", None, Session("s"), _Result("s", "LLM")))
+        system = json.loads(endpoint.requests[0].content)["messages"][0]["content"]
+        assert ("COOLING_FAILURE (Cooling failure)" in system) is generated
+        assert ("Ahmed" in system) is generated
 
 
 def test_without_a_run_nothing_is_planned(config: FactoryConfig) -> None:

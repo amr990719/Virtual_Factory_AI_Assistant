@@ -19,7 +19,7 @@ from factory.graph.queries import GraphUnavailable
 
 from . import guard
 from .cypher import ROW_CAP, Rejected, run_generated, validate
-from .llm import LlmPlanner, ModelError, Turn
+from .llm import LlmPlanner, ModelError, Turn, graph_values
 from .plan import MAX_ASSETS, MAX_WINDOW_S, NEEDS_ASSET, Intent, InvalidPlan, QueryPlan, check_plan
 from .router import mentioned_assets, other_window, route, unclear_name, window
 from .sessions import Session, Sessions
@@ -85,6 +85,7 @@ class Assistant:
         # The latest plans and generated queries that the server refused.
         self.rejections: deque[str] = deque(maxlen=200)
         self.assets = [a.id for a in sources.config.layout.assets]
+        self.values = graph_values(sources.config)
 
     @property
     def mode(self) -> m.AiMode:
@@ -270,7 +271,7 @@ class Assistant:
         try:
             async with asyncio.timeout(self.settings.timeout_s), self._model_slots:
                 plan = await self.planner.plan(
-                    question, selected, list(session.turns), self.assets, generated
+                    question, selected, list(session.turns), self.assets, generated, self.values
                 )
             check_plan(plan, set(self.assets), generated)
             return plan

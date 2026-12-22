@@ -84,6 +84,12 @@ FUNCTIONS = frozenset(
      "toupper", "trim", "ltrim", "rtrim", "substring", "left", "right",
      "reverse", "any", "all", "none", "single", "isempty", "elementid"}
 )  # fmt: skip
+# Of the forbidden words, those that change something. The others are reads outside the subset.
+WRITES = frozenset(
+    {"CREATE", "MERGE", "DELETE", "DETACH", "SET", "REMOVE", "LOAD", "CSV", "FOREACH", "FINISH",
+     "TERMINATE", "GRANT", "DENY", "REVOKE", "DROP", "ALTER", "START", "STOP", "ENABLE", "RENAME",
+     "INSERT", "COMMIT", "TRANSACTIONS", "PERIODIC", "IMPORT", "EXECUTE"}
+)  # fmt: skip
 CALLABLE_KEYWORDS = frozenset({"COUNT", "ANY"})
 START = frozenset({"MATCH", "OPTIONAL", "UNWIND", "WITH"})
 RESERVED = CLAUSES | EXPRESSION_WORDS | FORBIDDEN | {"ALL", "NONE", "SINGLE"}
@@ -222,8 +228,10 @@ class _Parser:
 
     def unexpected(self, what: str) -> Rejected:
         token = self.peek()
-        if token.word in FORBIDDEN:
+        if token.word in WRITES:
             return Rejected(f"{token.word} is not allowed: the query must only read")
+        if token.word in FORBIDDEN:
+            return Rejected(f"{token.word} is not allowed in a generated query")
         seen = token.word if token.word in RESERVED else token.kind
         if token.kind == "op":
             seen = repr(token.text)

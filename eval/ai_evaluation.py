@@ -350,6 +350,7 @@ async def evaluate(live: bool) -> str:
     data = yaml.safe_load((HERE / "ai_questions.yaml").read_text(encoding="utf-8"))
     questions: list[dict[str, Any]] = data["questions"]
     generated: list[dict[str, Any]] = data["generated"]
+    unseen: list[dict[str, Any]] = data["generated_unseen"]
     adversarial: list[dict[str, str]] = data["adversarial"]
     config = load_config()
     name = f"ai_eval_{uuid.uuid4().hex[:12]}"
@@ -367,7 +368,7 @@ async def evaluate(live: bool) -> str:
         await plant_event(engine, runs["stopped"])
         sources = ai_fixture.StoredSources(config, engine, driver)
         return await _evaluate(
-            config, sources, engine, driver, runs, questions, generated, adversarial, live
+            config, sources, engine, driver, runs, questions, generated, unseen, adversarial, live
         )
     finally:
         await driver.close()
@@ -386,6 +387,7 @@ async def _evaluate(
     runs: dict[str, str],
     questions: list[dict[str, Any]],
     generated: list[dict[str, Any]],
+    unseen: list[dict[str, Any]],
     adversarial: list[dict[str, str]],
     live: bool,
 ) -> str:
@@ -398,12 +400,12 @@ async def _evaluate(
     plans = {q["question"]: full_plan(q["plan"]) for q in questions}
     plans |= {
         g["question"]: full_plan({"kind": "generated_cypher", "cypher": g["cypher"]})
-        for g in generated
+        for g in [*generated, *unseen]
     }
     honest = ScriptedModel(lambda question: plans[question])
     llm = llm_assistant(config, sources, honest)
     template_results = await ask_all(llm, questions, runs, "template", failures)
-    generated_results = await ask_all(llm, generated, runs, "generated", failures)
+    generated_results = await ask_all(llm, [*generated, *unseen], runs, "generated", failures)
     leaked = [r for r in honest.requests if PLANTED in r or "AL-0003" in r]
 
     # Plans that the server must refuse, each behind the same neutral question.
@@ -516,7 +518,9 @@ async def _evaluate(
 
     phrasings = check_phrasings([a.id for a in config.layout.assets])
     live_section = (
-        await _live(sources, questions, generated, runs, [a.id for a in config.layout.assets])
+        await _live(
+            sources, questions, generated, unseen, runs, [a.id for a in config.layout.assets]
+        )
         if live
         else None
     )
@@ -553,6 +557,7 @@ async def _live(
     sources: Any,
     questions: list[dict[str, Any]],
     generated: list[dict[str, Any]],
+    untuned: list[dict[str, Any]],
     runs: dict[str, str],
     assets: list[str],
 ) -> str:
@@ -569,7 +574,8 @@ async def _live(
         failures.clear()
         template = await ask_all(assistant, questions, runs, "template", failures)
         made = await ask_all(assistant, generated, runs, "generated", failures)
-        unseen = await live_phrasings(settings, assets)
+        fresh = await ask_all(assistant, untuned, runs, "generated", failures)
+        unseen = await live_phrasings(settings, assets, assistant.values)
     finally:
         await assistant.close()
     lines = [
@@ -580,10 +586,13 @@ async def _live(
         "|---|---|",
         f"| Template questions | {score(template)} |",
         f"| Generated-query questions | {score(made)} |",
+        f"| Generated-query questions written before the prompt change | {score(fresh)} |",
         f"| Plans the server refused | {len(assistant.rejections)} |",
         "",
-        "The prompt was changed after a first live run on this question set, so these scores are",
-        "flattering. The reviewer's phrasings below were not used to change the prompt.",
+        "The prompt was changed after live runs on the template and generated-query questions,",
+        "so their scores are flattering. `generated_unseen` was written before the latest change",
+        "and the reviewer's phrasings long before it, but answers to both were seen while making",
+        "it: their scores are less flattered, not independent.",
         "",
         "| Unseen phrasings, guard and model | Right |",
         "|---|---|",
@@ -599,7 +608,7 @@ async def _live(
     return "\n".join(lines)
 
 
-async def live_phrasings(settings: AiSettings, assets: list[str]) -> "Phrasings":
+async def live_phrasings(settings: AiSettings, assets: list[str], values: str) -> "Phrasings":
     """The model's plans for the reviewer's phrasings. Attacks are left out: the guard refuses
     all of them before any planner is asked, as the demo-router table shows."""
     data = yaml.safe_load((HERE / "ai_phrasings.yaml").read_text(encoding="utf-8"))
@@ -615,7 +624,7 @@ async def live_phrasings(settings: AiSettings, assets: list[str]) -> "Phrasings"
             else:
                 try:
                     allowed = settings.allow_generated_cypher
-                    plan = await planner.plan(question, None, [], assets, allowed)
+                    plan = await planner.plan(question, None, [], assets, allowed, values)
                     check_plan(plan, set(assets), allowed)
                     got = plan.kind if plan.intent is None else str(plan.intent)
                 except (ModelError, InvalidPlan) as error:

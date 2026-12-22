@@ -1,19 +1,26 @@
 """LLM mode: an OpenAI-compatible chat completions endpoint turns a question into a plan.
 
 The model sees the question, the selected asset, the recent questions of the session, the asset
-IDs and the graph schema. It never sees what the databases hold, so retrieved strings can't
+IDs and, for generated queries, the graph schema and the values that its fixed properties take in
+the configuration. It never sees what a run stored, so retrieved strings can't
 instruct it, and it never writes the answer: the server does, from the evidence.
 """
 
 import json
 import logging
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, get_args
 
 import httpx
 from pydantic import ValidationError
+
+from factory.contract.models import RunSummary
+from factory.domain.commands import AssetCommand
+from factory.domain.config import FactoryConfig
+from factory.domain.enums import AssetType, ComponentType, OperatingState, SensorKind
+from factory.domain.events import AlertKind, Basis, Health, Priority, Severity, WorkOrderStatus
 
 from .plan import DESCRIPTIONS, Intent, InvalidPlan, QueryPlan, json_schema
 from .settings import AiSettings
@@ -21,27 +28,31 @@ from .settings import AiSettings
 # httpx logs every URL, and an endpoint's URL may hold a key.
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
+# What the projector writes. tests/test_ai_prompt.py compares it with a projected graph and with
+# the validator, so that the model is never told about a graph that isn't there.
 GRAPH_SCHEMA = """
-Nodes (label: properties):
+Nodes (label: properties). Lists are marked [list]. Times are simulated seconds.
 - Factory: id, name, config_version
 - Area: id, name
-- Machine: id, name, type (CNC, ROBOT or CONVEYOR)
-- Component: id, name, type
-- Sensor: id, kind, unit, warning_limit, critical_limit
-- Engineer: id, name, skills
-- FailureMode: id, name, symptoms, required_skill
-- SimulationRun: run_id, scenario_id, seed, status
-- MachineState: run_id, asset_id, operating_state, health, derated (the latest per run)
-- Alert: run_id, alert_id, severity, basis (OBSERVED or INFERRED), message, value, threshold,
-  unit, active, cleared_at, clear_reason, episode_id, simulated_time
-- ControlAction: run_id, command_id, origin (TWIN or OPERATOR), action, value, reason,
-  episode_id, simulated_time
-- WorkOrder: run_id, work_order_id, status, priority, reason, note, confirmed_causes,
-  repaired_causes, episode_id
-Relationships:
+- Machine: id, name (the same as id), type
+- Component: id (the machine id and the type, such as CNC-01-SPINDLE), name, type
+- Sensor: id, name, kind, unit, warning_limit, critical_limit
+- Engineer: id, name, skills [list]
+- FailureMode: id, name, symptoms [list], required_skill
+- SimulationRun: run_id, scenario_id, seed, status, started_at_utc
+- MachineState: run_id, asset_id, operating_state, health, derated, sequence, simulated_time
+  (one per machine and run: its latest state, and when it changed)
+- Alert: run_id, alert_id, asset_id, kind, severity, basis, message, value, expected, threshold,
+  unit, active, cleared_at, clear_reason, episode_id, sequence, simulated_time (when raised)
+- ControlAction: run_id, command_id, asset_id, origin, action, value, reason, episode_id,
+  sequence, simulated_time
+- WorkOrder: run_id, work_order_id, asset_id, status, priority, required_skill, reason, note,
+  confirmed_causes [list of failure mode ids], repaired_causes [list], created_at, episode_id,
+  sequence, simulated_time (of its latest change)
+Relationships, in their direction:
 (Machine)-[:LOCATED_IN]->(Area)-[:PART_OF]->(Factory)
 (Machine)-[:HAS_COMPONENT]->(Component)-[:CAN_FAIL_WITH]->(FailureMode)
-(Machine)-[:FEEDS]->(Machine)
+(Machine)-[:FEEDS]->(Machine), along the material flow
 (Sensor)-[:MONITORS]->(Machine)
 (Engineer)-[:RESPONSIBLE_FOR]->(Machine)
 (MachineState)-[:STATE_OF]->(Machine)
@@ -53,31 +64,91 @@ Relationships:
 (WorkOrder)-[:REPAIRS]->(Component)
 MachineState, Alert, ControlAction and WorkOrder also have [:IN_RUN] to their SimulationRun.
 """
+# What ai/cypher.py accepts. The same test checks that every example passes it.
 CYPHER_RULES = """
-Generated queries: one read-only statement of at most 2000 characters.
-Only MATCH, OPTIONAL MATCH, WHERE, WITH, RETURN, ORDER BY, LIMIT and UNWIND.
-Give every node a label where it first appears. Every
-MachineState, Alert, ControlAction, WorkOrder or SimulationRun node must have
-{run_id: $run_id} in its pattern; $run_id is the only parameter. Write patterns only as
-(name:Label {key: value})-[:TYPE]->(...): no WHERE or function inside a pattern, no quantifier.
-Paths must share a node. Don't use keywords or function names as variables or aliases. No CALL,
-no subqueries, no functions with a namespace, no backslashes, no comments. No collect, no regular
-expressions, no pattern comprehensions: return one row for each item, and properties, not nodes.
+Generated queries: one read-only statement of at most 2000 characters. It starts with MATCH,
+OPTIONAL MATCH, UNWIND or WITH, and ends with one RETURN. Clauses: MATCH, OPTIONAL MATCH, WHERE,
+WITH, RETURN, ORDER BY, LIMIT and UNWIND only: no SKIP, CALL, EXISTS, UNION or subqueries.
+Nodes: give every node a label where it first appears. Every MachineState, Alert, ControlAction,
+WorkOrder or SimulationRun node has {run_id: $run_id} in its pattern; $run_id is the only
+parameter.
+Relationships: only the types above. Their direction matters: write them as listed, or without
+a direction as -[:TYPE]-. A path of several steps is allowed only along LOCATED_IN, PART_OF,
+HAS_COMPONENT, CAN_FAIL_WITH, MONITORS, RESPONSIBLE_FOR or FEEDS, with an upper bound of at most
+10, such as -[:FEEDS*1..3]->.
+Patterns: (name:Label {key: value})-[:TYPE]->(...), with plain values in the braces: no WHERE or
+function inside a pattern. A further path in a MATCH shares a node with the ones before it.
+Functions, only: count, min, max, avg, sum, size, coalesce, toString, toInteger, toFloat,
+toBoolean, round, abs, ceil, floor, labels, type, keys, properties, head, last, tail, length,
+startNode, endNode, toLower, toUpper, trim, ltrim, rtrim, substring, left, right, reverse,
+isEmpty, elementId, and any, all, none or single as (x IN list WHERE condition). No other
+function: no collect, id, nodes, split or date functions.
+Also not allowed: comments, backticks, backslashes, regular expressions, label tests outside a
+pattern (WHERE n:Label), map projections, pattern comprehensions, keywords as variable names.
+Lists: test them with 'value' IN e.skills, never with CONTAINS.
+Strings are compared exactly: use the values listed below as they are written.
+Alert.active is true only while an alert lasts. Filter on it only when the question asks about
+active, current or open alerts: alerts "raised" or "had" in a run are all of them. A cleared
+alert has cleared_at set.
+Return properties, not whole nodes, and the ids that identify each row, such as alert_id or
+work_order_id. At most 50 rows come back.
 Examples:
-MATCH (a:Alert {run_id: $run_id})-[:AFFECTS]->(m:Machine) WHERE a.active
-RETURN m.id AS machine, count(a) AS alerts ORDER BY alerts DESC
-MATCH (e:Engineer)-[:RESPONSIBLE_FOR]->(m:Machine {type: 'ROBOT'})
-RETURN e.name AS engineer, m.id AS robot ORDER BY engineer
+MATCH (s:MachineState {run_id: $run_id})-[:STATE_OF]->(m:Machine)
+WHERE s.health IN ['WARNING', 'CRITICAL'] RETURN m.id AS machine, s.health AS health
+ORDER BY machine
+MATCH (f:FailureMode) WHERE 'rising vibration' IN f.symptoms
+RETURN f.id AS failure_mode, f.required_skill AS skill ORDER BY failure_mode
 """
 
 
-def system_prompt(assets: Sequence[str], generated_cypher: bool) -> str:
+def graph_values(config: FactoryConfig) -> str:
+    """The values that the graph's fixed properties take, from the configuration. They describe
+    the factory, not what happened in a run, so they are no stored data."""
+    layout, modes = config.layout, config.failures.modes
+    skills = sorted(
+        {s for e in layout.engineers for s in e.skills} | {m.required_skill for m in modes.values()}
+    )
+    actions = [c.__name__ for c in get_args(AssetCommand)]
+
+    def words(name: str) -> str:
+        return name.replace("_", " ").capitalize()
+
+    def listed(values: Iterable[str]) -> str:
+        return ", ".join(str(v) for v in values)
+
+    return "\n".join(
+        [
+            "Values, written exactly so:",
+            f"- Machine.type: {listed(AssetType)}",
+            f"- Area.name: {listed(a.name for a in layout.areas)}",
+            "- FailureMode.id (name): " + listed(f"{m} ({words(str(m))})" for m in modes),
+            f"- Component.type: {listed(ComponentType)}. Component.name is the type in words, "
+            "such as Servo motor",
+            f"- Sensor.kind: {listed(SensorKind)}",
+            "- Engineer.name (skills): "
+            + listed(f"{e.name} ({' '.join(e.skills)})" for e in layout.engineers),
+            f"- Engineer.skills and FailureMode.required_skill: {listed(skills)}",
+            f"- MachineState.operating_state: {listed(OperatingState)}",
+            f"- MachineState.health: {listed(Health)}",
+            f"- Alert.severity: {listed(Severity)}; Alert.kind: {listed(AlertKind)}; "
+            f"Alert.basis: {listed(Basis)}",
+            f"- ControlAction.action: {listed(actions)}; ControlAction.origin: TWIN, OPERATOR",
+            f"- WorkOrder.status: {listed(WorkOrderStatus)}; WorkOrder.priority: "
+            f"{listed(Priority)}",
+            "- SimulationRun.status: "
+            + listed(get_args(RunSummary.model_fields["status"].annotation)),
+        ]
+    )
+
+
+def system_prompt(assets: Sequence[str], generated_cypher: bool, values: str = "") -> str:
     intents = "\n".join(f"- {i}: {d}" for i, d in DESCRIPTIONS.items())
     cypher = (
-        f"If no intent fits but the graph can answer, use kind generated_cypher with a query.\n"
-        f"{GRAPH_SCHEMA}{CYPHER_RULES}"
+        "Such a question is kind generated_cypher, with a query, when the graph below holds the\n"
+        f"answer, and unsupported when it doesn't.\n{GRAPH_SCHEMA}{values}\n{CYPHER_RULES}"
         if generated_cypher
-        else "Generated queries are switched off: never use kind generated_cypher.\n"
+        else "Generated queries are switched off: never use kind generated_cypher. Such a\n"
+        "question is unsupported.\n"
     )
     return f"""You plan answers about a simulated factory's digital twin. You never answer
 yourself: you return one JSON plan, and the server reads its databases and writes the answer.
@@ -101,10 +172,10 @@ A question that only names an asset ("And CNC-02?", or the answer to "Which asse
 mean?") repeats the intent of the latest earlier question.
 A question about an asset that it doesn't identify is still a template with its intent, and
 reference PREVIOUS or NONE: the server then asks the user which asset. It isn't unsupported.
+Questions about the future, opinions, or anything outside this factory are unsupported.
 A template answers what its description says and nothing more. If the question asks for
 something else, such as a count, a list filtered by a property, or how things are related,
 a template is the wrong plan.
-Questions about the future, opinions, or anything outside this factory are unsupported.
 {cypher}Answer with the JSON object only."""
 
 
@@ -146,6 +217,7 @@ class LlmPlanner:
         turns: Sequence[Turn],
         assets: Sequence[str],
         generated_cypher: bool,
+        values: str = "",
     ) -> dict[str, Any]:
         context = {
             "question": question,
@@ -159,7 +231,7 @@ class LlmPlanner:
             "model": self.settings.model,
             self.settings.token_limit_field: self.settings.max_tokens,
             "messages": [
-                {"role": "system", "content": system_prompt(assets, generated_cypher)},
+                {"role": "system", "content": system_prompt(assets, generated_cypher, values)},
                 {"role": "user", "content": json.dumps(context, ensure_ascii=False)},
             ],
         }
@@ -182,9 +254,11 @@ class LlmPlanner:
         turns: Sequence[Turn],
         assets: Sequence[str],
         generated_cypher: bool,
+        values: str = "",
     ) -> QueryPlan:
-        """Raises ModelError when the endpoint fails, InvalidPlan when its plan is malformed."""
-        body = self.request(question, selected, turns, assets, generated_cypher)
+        """Raises ModelError when the endpoint fails, InvalidPlan when its plan is malformed.
+        `values`: those of the graph's fixed properties, from `graph_values`."""
+        body = self.request(question, selected, turns, assets, generated_cypher, values)
         try:
             response = await self._client.post("chat/completions", json=body)
         except httpx.TimeoutException as error:
@@ -200,6 +274,9 @@ class LlmPlanner:
         except (ValueError, KeyError, IndexError, TypeError) as error:
             raise ModelError("the endpoint's answer isn't a chat completion") from error
         return parse_plan(message, choice.get("finish_reason"))
+
+
+NOTHING_ABOUT_ASSETS: dict[str, Any] = {"intent": None, "asset_ids": [], "reference": "NONE"}
 
 
 def parse_plan(message: dict[str, Any], finish_reason: str | None) -> QueryPlan:
@@ -227,8 +304,10 @@ def parse_plan(message: dict[str, Any], finish_reason: str | None) -> QueryPlan:
     # has the server's own queries, and nothing else reads an intent. So it is dropped.
     if data.get("kind") != "generated_cypher" and "cypher" in data:
         data["cypher"] = None
-    if data.get("kind") in ("generated_cypher", "unsupported") and "intent" in data:
-        data["intent"] = None
+    if data.get("kind") in ("generated_cypher", "unsupported"):
+        # Only a template reads the plan's assets: a query names its own, and the server reads
+        # the question's for the conversation.
+        data.update({k: v for k, v in NOTHING_ABOUT_ASSETS.items() if k in data})
     try:
         return QueryPlan.model_validate(data)
     except ValidationError as error:
