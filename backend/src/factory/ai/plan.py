@@ -28,11 +28,14 @@ NEEDS_ASSET = {
     Intent.EXPLAIN_STOP,
 }
 DESCRIPTIONS = {
-    Intent.MACHINE_STATUS: "Machines with problems now, or one machine's current status",
-    Intent.ABNORMAL_SENSORS: "Sensors behind active alerts, with their values and limits",
-    Intent.LOCATION: "Where an asset is, and which engineer is responsible for it",
-    Intent.DOWNSTREAM: "Assets that depend on an asset along the material flow",
-    Intent.REPAIR: "Work orders, the engineer repairing an asset, and how long it has been down",
+    Intent.MACHINE_STATUS: "The machines that have problems now (stopped, in maintenance, "
+    "unhealthy or with active alerts), or one named machine's current state and health",
+    Intent.ABNORMAL_SENSORS: "The sensors behind the alerts active now, with their values and "
+    "limits",
+    Intent.LOCATION: "For one named asset: its area and the engineer responsible for it",
+    Intent.DOWNSTREAM: "For one named asset: the assets that depend on it along the material flow",
+    Intent.REPAIR: "For one named asset: its open work order, the engineer on it, and how long "
+    "it has been down. Without an asset: the open work orders",
     Intent.TELEMETRY_TREND: "How an asset's readings developed over a time window",
     Intent.FIRST_SUSPICION: "When the twin first suspected a problem; expected and actual values",
     Intent.EVENT_TIMELINE: "What happened at an asset during a time window",

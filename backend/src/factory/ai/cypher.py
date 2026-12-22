@@ -12,7 +12,10 @@ docs/adr/0018-generated-cypher.md:
   and only simple values in their property maps. Paths in one scope are connected.
 - Functions from a short list, none with a namespace. Variable-length paths only along topology
   relationships, with an upper bound.
-- The final LIMIT is forced down to the row cap, or added.
+- A step between two nodes of known labels must be one that the graph has (`ENDPOINTS`), in the
+  written direction: a query that can only find nothing is refused and the model told why.
+  FEEDS needs a direction, because upstream and downstream are both machines.
+- The final LIMIT is forced down to one more than the row cap, or added, so that a cut-off shows.
 - Bounded work: nothing gathers rows into a list or matches a regular expression, and no clause
   may handle more than `MAX_WORK` values per row. So a row stays small whatever the graph holds.
 
@@ -54,6 +57,32 @@ RUN_TYPES = frozenset(
      "FOR_MACHINE", "ASSIGNED_TO", "ADDRESSES", "CONFIRMED_CAUSE", "REPAIRS"}
 )  # fmt: skip
 LABELS = frozenset(TOPOLOGY_LABELS) | frozenset(RUN_LABELS)
+# Relationship type → (start label, end label), as the projector writes them and GRAPH_SCHEMA in
+# ai/llm.py describes them. tests/test_ai_graph_truth.py compares it with a projected graph.
+ENDPOINTS: dict[str, frozenset[tuple[str, str]]] = {
+    "LOCATED_IN": frozenset({("Machine", "Area")}),
+    "PART_OF": frozenset({("Area", "Factory")}),
+    "HAS_COMPONENT": frozenset({("Machine", "Component")}),
+    "CAN_FAIL_WITH": frozenset({("Component", "FailureMode")}),
+    "MONITORS": frozenset({("Sensor", "Machine")}),
+    "RESPONSIBLE_FOR": frozenset({("Engineer", "Machine")}),
+    "FEEDS": frozenset({("Machine", "Machine")}),
+    "STATE_OF": frozenset({("MachineState", "Machine")}),
+    "IN_RUN": frozenset(
+        (label, "SimulationRun")
+        for label in ("MachineState", "Alert", "ControlAction", "WorkOrder")
+    ),
+    "AFFECTS": frozenset({("Alert", "Machine")}),
+    "RAISED_BY": frozenset({("Alert", "Sensor")}),
+    "SUSPECTED_CAUSE": frozenset({("Alert", "FailureMode")}),
+    "TARGETS": frozenset({("ControlAction", "Machine")}),
+    "TRIGGERED_BY": frozenset({("ControlAction", "Alert")}),
+    "FOR_MACHINE": frozenset({("WorkOrder", "Machine")}),
+    "ASSIGNED_TO": frozenset({("WorkOrder", "Engineer")}),
+    "ADDRESSES": frozenset({("WorkOrder", "Alert")}),
+    "CONFIRMED_CAUSE": frozenset({("WorkOrder", "FailureMode")}),
+    "REPAIRS": frozenset({("WorkOrder", "Component")}),
+}
 
 CLAUSES = frozenset(
     {"MATCH", "OPTIONAL", "WHERE", "WITH", "RETURN", "ORDER", "BY", "LIMIT", "UNWIND"}
@@ -155,7 +184,11 @@ def tokenise(cypher: str) -> list[Token]:
 
 
 def validate(cypher: str, row_cap: int = ROW_CAP) -> str:
-    """The query to run, with its final LIMIT forced. Raises Rejected."""
+    """The query to run, with its final LIMIT forced. Raises Rejected.
+
+    The forced LIMIT is one more than `row_cap`, so that `run_generated` can tell a result that
+    was cut off from one that has exactly `row_cap` rows. A smaller LIMIT stays as written.
+    """
     if len(cypher) > MAX_CYPHER_CHARS:
         raise Rejected("the query is too long")
     tokens = tokenise(cypher)
@@ -171,8 +204,8 @@ def validate(cypher: str, row_cap: int = ROW_CAP) -> str:
     _check_brackets(tokens)
     number = _Parser(tokens).query()
     if number is None:
-        return f"{text.rstrip()} LIMIT {row_cap}"
-    capped = min(int(number.text), row_cap)
+        return f"{text.rstrip()} LIMIT {row_cap + 1}"
+    capped = min(int(number.text), row_cap + 1)
     return f"{text[: number.start]}{capped}{text[number.start + len(number.text) :]}".rstrip()
 
 
@@ -192,6 +225,30 @@ def _check_brackets(tokens: list[Token]) -> None:
 _END = Token("end", "")
 
 
+@dataclass(frozen=True, slots=True)
+class _Step:
+    """A relationship as written: its types (none for any), "->", "<-" or "-", and for a
+    variable-length one the least number of steps."""
+
+    types: tuple[str, ...]
+    direction: str
+    least: int | None = None
+
+    def text(self, start: str, end: str) -> str:
+        inside = (f":{'|'.join(self.types)}" if self.types else "") + (
+            "*.." if self.least is not None else ""
+        )
+        left = "<-" if self.direction == "<-" else "-"
+        right = "->" if self.direction == "->" else "-"
+        return f"({start}){left}{f'[{inside}]' if inside else ''}{right}({end})"
+
+
+def _listed(types: tuple[str, ...]) -> str:
+    return ", ".join(
+        f"({a})-[:{name}]->({b})" for name in types for a, b in sorted(ENDPOINTS[name])
+    )
+
+
 class _Parser:
     """Recursive descent. Each method consumes what it knows or raises Rejected."""
 
@@ -200,6 +257,7 @@ class _Parser:
         self.i = 0
         self.depth = 0
         self.bound: set[str] = set()  # variables that hold nodes introduced with a label
+        self.labels: dict[str, str] = {}  # of the bound variables introduced with one label
         self.sizes: dict[str, int] = {}  # how many values a variable may hold, at most
         self.work = 0  # of this clause, so far
 
@@ -309,6 +367,7 @@ class _Parser:
     def projection(self) -> set[str]:
         """The node variables that a WITH carries on. Everything else leaves the scope."""
         kept: set[str] = set()
+        labels: dict[str, str] = {}
         sizes: dict[str, int] = {}
         if self.word("DISTINCT"):
             self.i += 1
@@ -316,20 +375,26 @@ class _Parser:
             if self.at("*"):
                 self.i += 1
                 kept |= self.bound
+                labels |= self.labels
                 sizes |= self.sizes
                 self.spend(sum(self.sizes.values()))
             else:
                 start, before = self.i, self.work
                 self.expression()
-                alone = self.i == start + 1 and self.tokens[start].text in self.bound
-                name = self.tokens[start].text
+                variable = self.tokens[start].text
+                alone = self.i == start + 1 and variable in self.bound
+                name = variable
                 if self.word("AS"):
                     name = self.alias()
+                labels.pop(name, None)
                 if alone:
                     kept.add(name)
+                    if variable in self.labels:
+                        labels[name] = self.labels[variable]
                 sizes[name] = self.work - before
             if not self.at(","):
                 self.sizes = sizes
+                self.labels = labels
                 return kept
             self.i += 1
 
@@ -364,17 +429,45 @@ class _Parser:
         if bind and self.peek().kind == "name":
             self.sizes[self.name("a node pattern")] = PATH_WORK
             self.expect("=", "a node pattern")
-        found = [self.node()]
+        variable, label = self.node()
+        found = [variable]
         while self.relationship_starts():
-            self.relationship()
-            found.append(self.node())
+            step = self.relationship()
+            variable, end = self.node()
+            found.append(variable)
+            self.joins(label, step, end)
+            label = end
         if self.at("+") or self.at("*") or self.at("{") or self.at("("):
             raise Rejected("quantified paths are not allowed")
         variables = {v for v in found if v is not None}
         if known and not variables & known:
             raise Rejected("a further path must share a node with the paths before it")
 
-    def node(self) -> str | None:
+    def joins(self, start: str | None, step: _Step, end: str | None) -> None:
+        """Refuses a step that can only find nothing in the graph. Only where that is certain:
+        both labels known, and a single step or a path of FEEDS alone."""
+        if "FEEDS" in step.types and step.direction == "-":
+            raise Rejected("FEEDS needs a direction: (upstream)-[:FEEDS]->(downstream)")
+        if start is None or end is None:
+            return
+        if step.least is not None and (step.types != ("FEEDS",) or step.least == 0):
+            return  # several steps may pass through other labels; none is the node itself
+        types = step.types or tuple(ENDPOINTS)
+        pairs = {pair for name in types for pair in ENDPOINTS[name]}
+        wanted = {
+            "->": {(start, end)},
+            "<-": {(end, start)},
+            "-": {(start, end), (end, start)},
+        }[step.direction]
+        if pairs & wanted:
+            return
+        written = step.text(start, end)
+        if not step.types:
+            raise Rejected(f"{written} matches nothing: no relationship joins them that way")
+        raise Rejected(f"{written} matches nothing: the graph only has {_listed(step.types)}")
+
+    def node(self) -> tuple[str | None, str | None]:
+        """The variable, if there is one, and the node's label, if it has exactly one known."""
         self.expect("(", "a node pattern")
         variable = None
         if self.peek().kind == "name":
@@ -389,12 +482,21 @@ class _Parser:
                 raise Rejected("anonymous nodes are not allowed: give every node a label")
             if variable not in self.bound:
                 raise Rejected(f"node {variable[:40]} needs a label where it first appears")
-        if any(label in RUN_LABELS for label in labels) and not scoped:
-            raise Rejected("a run node needs run_id: $run_id in its pattern")
+        run_label = next((label for label in labels if label in RUN_LABELS), None)
+        if run_label is not None and not scoped:
+            raise Rejected(
+                f"a run node needs run_id: $run_id in its pattern, so write "
+                f"({(variable or '')[:40]}:{run_label} {{run_id: $run_id}}) here; a WHERE "
+                "condition on run_id is not enough"
+            )
+        label = labels[0] if len(labels) == 1 else None
         if variable is not None:
+            if variable not in self.bound and label is not None:
+                self.labels[variable] = label
+            label = label or self.labels.get(variable)
             self.bound.add(variable)
             self.sizes[variable] = NODE_WORK
-        return variable
+        return variable, label
 
     def names(self, known: frozenset[str], what: str) -> list[str]:
         """:A or :A|B"""
@@ -452,10 +554,13 @@ class _Parser:
             or self.at("<", "-", "[") or self.at("<", "-", "-")
         )  # fmt: skip
 
-    def relationship(self) -> None:
-        if self.at("<"):
+    def relationship(self) -> _Step:
+        left = self.at("<")
+        if left:
             self.i += 1
         self.expect("-", "a relationship")
+        types: list[str] = []
+        least = None
         if self.at("["):
             self.i += 1
             variable = None
@@ -465,27 +570,40 @@ class _Parser:
             types = self.names(TOPOLOGY_TYPES | RUN_TYPES, "relationship type") \
                 if self.at(":") else []  # fmt: skip
             if self.at("*"):
-                self.hops(types)
+                least = self.hops(types)
                 if variable is not None:
                     self.sizes[variable] = PATH_WORK
             if self.at("{"):
                 self.properties()
             self.expect("]", "the end of a relationship")
         self.expect("-", "a relationship")
-        if self.at(">"):
+        right = self.at(">")
+        if right:
             self.i += 1
+        direction = "->" if right and not left else "<-" if left and not right else "-"
+        return _Step(tuple(types), direction, least)
 
-    def hops(self, types: list[str]) -> None:
+    def hops(self, types: list[str]) -> int:
+        """*N..M or *..M with M at most MAX_HOPS, or *N for exactly N. The least number."""
         if not types or any(name not in TOPOLOGY_TYPES for name in types):
             raise Rejected("variable-length paths only along topology relationships")
         self.i += 1
-        if self.peek().kind == "number":
+        bound = f"variable-length paths need an upper bound of at most {MAX_HOPS}"
+        lower = self.peek()
+        if lower.kind == "number":
+            if not lower.text.isdigit():
+                raise Rejected(bound)
             self.i += 1
+            if not self.at(".."):  # exactly N steps
+                if int(lower.text) > MAX_HOPS:
+                    raise Rejected(bound)
+                return int(lower.text)
         dots, upper = self.at(".."), self.peek(1)
         whole = upper.kind == "number" and upper.text.isdigit()
         if not dots or not whole or int(upper.text) > MAX_HOPS:
-            raise Rejected(f"variable-length paths need an upper bound of at most {MAX_HOPS}")
+            raise Rejected(bound)
         self.i += 2
+        return min(int(lower.text), MAX_HOPS + 1) if lower.kind == "number" else 1
 
     # --- Expressions ---
 
@@ -586,9 +704,9 @@ class _Parser:
         is_path = self.relationship_starts()
         self.i = start
         if is_path:
-            outer, sizes = set(self.bound), dict(self.sizes)
+            outer, labels, sizes = set(self.bound), dict(self.labels), dict(self.sizes)
             self.path(bind=False)
-            self.bound, self.sizes = outer, sizes
+            self.bound, self.labels, self.sizes = outer, labels, sizes
             self.spend(PATH_WORK)
             return True
         self.i += 1
@@ -615,7 +733,7 @@ class _Parser:
 
     def over_list(self, mapped: bool) -> None:
         """x IN list [WHERE condition] [| value]"""
-        outer, sizes = set(self.bound), dict(self.sizes)
+        outer, labels, sizes = set(self.bound), dict(self.labels), dict(self.sizes)
         variable, before = self.name("a variable"), self.work
         if not self.word("IN"):
             raise self.unexpected("IN")
@@ -624,13 +742,14 @@ class _Parser:
         first = self.work
         source = first - before
         self.bound.discard(variable)
+        self.labels.pop(variable, None)
         self.sizes[variable] = source
         self.where()
         if mapped and self.at("|"):
             self.i += 1
             self.expression()
         self.repeated(first, source)
-        self.bound, self.sizes = outer, sizes
+        self.bound, self.labels, self.sizes = outer, labels, sizes
 
     def map(self) -> None:
         while True:

@@ -370,6 +370,58 @@ async def test_an_operators_command_becomes_an_action_but_a_demo_fault_does_not(
         assert statuses["refused-1"] == "REJECTED"
 
 
+@in_loop
+async def test_a_refused_twin_action_and_a_same_step_clear_reach_the_graph(
+    config: FactoryConfig, database: str
+) -> None:
+    """Neither happens in today's scenarios, so their entries are made here: the plant
+    refusing the twin's first command, and an alert raised and cleared in one step."""
+    async with stack(config, database) as (engine, driver, projector):
+        await play(config, engine, "cooling_failure", 150)  # the first decision is at step 144
+        await project_all(projector)
+        [action] = await read(
+            driver,
+            "MATCH (c:ControlAction) RETURN c.run_id AS run, c.command_id AS id, "
+            "c.rejected AS rejected ORDER BY id LIMIT 1",
+        )
+        assert action["rejected"] is False
+        at = {"sequence": 151, "simulated_time": 151.0}
+        raised = {
+            "alert_id": "AL-9001", "episode_id": "EP-9001", "asset_id": "CNC-02",
+            "kind": "LIMIT", "severity": "WARNING", "basis": "OBSERVED", "message": "made up",
+            "value": 1.0, "threshold": 0.5, "unit": "C", "expected": None, "sensor_ids": [],
+            "suspected_cause": None, **at,
+        }  # fmt: skip
+        entry = OutboxEntry(
+            10**9,
+            action["run"],
+            151,
+            {
+                "control_rejected": [{"command_id": action["id"], "rejection": "locked", **at}],
+                "alerts_raised": [raised],
+                "alerts_cleared": [{"alert_id": "AL-9001", "reason": "made up", **at}],
+            },
+        )
+        older = dataclasses.replace(entry, outbox_id=1, payload={"control_actions": []})
+        async with driver.session(database="neo4j") as session:
+            for _ in range(2):  # applying an entry again changes nothing
+                await session.execute_write(apply, [entry])
+            await session.execute_write(apply, [older])
+        [refused] = await read(
+            driver,
+            "MATCH (c:ControlAction {command_id: $id}) "
+            "RETURN c.rejected AS rejected, c.rejection AS rejection",
+            id=action["id"],
+        )
+        assert refused == {"rejected": True, "rejection": "locked"}
+        [alert] = await read(
+            driver,
+            "MATCH (a:Alert {alert_id: 'AL-9001'}) RETURN a.active AS active, "
+            "a.cleared_at AS cleared_at, a.clear_reason AS reason",
+        )
+        assert alert == {"active": False, "cleared_at": 151.0, "reason": "made up"}
+
+
 # --- Rebuild ---
 
 

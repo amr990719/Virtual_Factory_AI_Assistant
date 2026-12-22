@@ -135,6 +135,38 @@ Before the last two runs, I set the rule for choosing: no fall below the old tem
 - About 570 requests, each with about 2,000 to 2,500 input tokens: the prompt is longer now.
 - 21 new tests. Nine deliberate bugs in the new code were all caught: the first try missed one, that the assistant passes the values to the model, and a test was added for it. `eval/cypher_fuzz.py`: 40,000 mutations, no leaks, escapes or unbounded queries. 647 backend tests pass; lint, format, types and the 6 import contracts are clean.
 
+### Right rows, not right words (2026-12-22)
+
+The earlier grading looked for words in the answer, so a query could pass with wrong rows. Now every query question has `expected`: the rows of the right answer, worked out from PostgreSQL and the configuration, never from the graph. `eval/cypher_accuracy.py` compares the evidence rows with them, ignoring column names and order and allowing extra columns. The 18 questions became 72: 29 to study failures on (`generated_dev`) and 25 held out (`generated_test`), from counts and joins to paths, zero counts, time windows and run scoping. Nothing was tuned on the held-out answers.
+
+**The data is right.** `tests/test_ai_graph_truth.py` checks every label and property that the model is told about against PostgreSQL and the configuration, and that no relationship joins two runs: no disagreement. All 72 reference queries, run the way a model's query is run, return exactly the expected rows, and keep doing so in a test. Reading the code found two gaps that no scenario reaches yet, both fixed and tested with made-up outbox entries: a twin command that the plant refuses stayed a ControlAction as if it had been done (it is now marked `rejected`, with the `rejection`), and an alert raised and cleared in one step would have stayed active (the clear needed a newer outbox entry than the raise).
+
+**Where the model went wrong**, from 50 misses of 94 answers to the study questions (`qwen.qwen3-32b-v1:0`, each question twice):
+
+| Miss | Cause | Fix |
+|---|---|---|
+| A template instead of a query (20) | Template descriptions that claimed too much ("Work orders, …"), and a rule that sent every question about an unnamed asset to a template | Narrower descriptions; templates never start from an engineer, a skill, a failure mode or a work order |
+| Query refused (12) | Invented relationships (`REQUIRED_SKILL`, `HAS_MACHINE`); `-[:FEEDS*2]->` refused though it means `*2..2`; run_id put in WHERE | The validator's reason goes back to the model once; `*N` accepted; the run-scope refusal shows the pattern to write |
+| Query ran, wrong rows (18) | Reversed or impossible relationships (`(Engineer)-[:ASSIGNED_TO]->(WorkOrder)`) that match nothing and answer "found nothing"; ids not returned; filters the question didn't ask for; zero counts dropped | The validator refuses a step that the graph doesn't have in that direction, and says which exists; FEEDS needs a direction |
+| Two questions graded too strictly | Expected a column the question doesn't ask for | Expectations corrected |
+
+Prompt rules for the rest (what `derated` means, OPTIONAL MATCH for zero counts) were tried and dropped: they fixed two questions, broke two others, and went from 71 to 67 of 94. The "Only the first 50 rows" note could never appear, because the forced LIMIT was 50: it is 51 now, and a cut-off result says so.
+
+| Questions, each asked twice | Before | After, run 1 | After, run 2 | Committed code |
+|---|---|---|---|---|
+| Study (`generated`, `generated_unseen`, `generated_dev`) | 48 / 94 | 71 / 94 | 68 / 94 | 69 / 94 |
+| Held out (`generated_test`) | 16 / 50 | 22 / 50 | 25 / 50 | 25 / 50 |
+| Templates, live | 47–48 / 53 | 49 / 53 | | 49 / 53 |
+| Reviewer phrasings, supported / unanswerable | 36–37 / 40, 9 / 10 | 36 / 40, 9 / 10 | | 35 / 40, 9 / 10 |
+
+"Committed code" adds the fixes below (two schema words for refused twin actions, a guard rule) and is what `eval/reports/ai.md` and `eval/reports/ai_accuracy.md` show.
+
+The held-out gain is smaller than the study gain: part of the study gain is tuning. The misses in `eval/reports/ai_accuracy.md` are mostly the model's: filters the question didn't ask for (`active = true`), invented relationships it keeps after being told, templates that answer part of a question ("since when"), and rows without the id the prompt asks for. Bedrock also limits tokens per minute: throttled answers are asked again, not counted.
+
+The guard refused "Break this run's control actions down by what they did" as a request to break something. A sentence that starts "break", asks with "down … by/into/per" and has no control or write verb in it is now checked as "show …"; every other rule still applies, and "Break CNC-01 down by stopping it?" is still refused.
+
+Checks: 732 backend tests, lint, format, types (79 files) and 6 contracts clean; `cypher_fuzz.py` 40,000 mutations, 0 leaks, escapes or unbounded queries; the scripted `ai_evaluation.py` at full scores and 0 adversarial prompts not blocked.
+
 ### Not verified
 
 - A stronger model, `bedrock-mantle` (which AWS recommends for new Chat Completions work) and `json_object` output.

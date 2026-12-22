@@ -40,7 +40,7 @@ flowchart LR
 | `SimulationRun` | `run_id` | `scenario_id`, `seed`, `status`, `started_at_utc` |
 | `MachineState` | `run_id`, `asset_id` | `operating_state`, `health`, `derated`. One per machine and run: the latest |
 | `Alert` | `run_id`, `alert_id` | `severity`, `basis` (`OBSERVED` or `INFERRED`), `message`, `value`, `threshold`, `unit`, `active`, `cleared_at`, `clear_reason`, `episode_id` |
-| `ControlAction` | `run_id`, `command_id` | `origin` (`TWIN` or `OPERATOR`), `action`, `value`, `reason`, `episode_id` |
+| `ControlAction` | `run_id`, `command_id` | `origin` (`TWIN` or `OPERATOR`), `action`, `value`, `reason`, `episode_id`, `rejected` (a twin action that the plant refused), `rejection` (why) |
 | `WorkOrder` | `run_id`, `work_order_id` | `status`, `priority`, `reason`, `note`, `confirmed_causes`, `repaired_causes`, `episode_id` |
 | `ProjectionMarker` | `id` | Which database the graph was filled from, and how far. Internal |
 

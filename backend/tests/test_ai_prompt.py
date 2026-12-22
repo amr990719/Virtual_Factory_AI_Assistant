@@ -9,7 +9,15 @@ import re
 
 import pytest
 
-from factory.ai.cypher import FUNCTIONS, LABELS, RUN_TYPES, TOPOLOGY_TYPES, Rejected, validate
+from factory.ai.cypher import (
+    ENDPOINTS,
+    FUNCTIONS,
+    LABELS,
+    RUN_TYPES,
+    TOPOLOGY_TYPES,
+    Rejected,
+    validate,
+)
 from factory.ai.llm import CYPHER_RULES, GRAPH_SCHEMA, graph_values, system_prompt
 from factory.domain.config import FactoryConfig
 
@@ -26,6 +34,17 @@ def described_properties() -> dict[str, set[str]]:
 
 def described_relationships() -> set[str]:
     return set(re.findall(r"\[:(\w+)\]", GRAPH_SCHEMA.split("Relationships")[1]))
+
+
+def described_endpoints() -> dict[str, set[tuple[str, str]]]:
+    """Relationship type → (start label, end label), as GRAPH_SCHEMA writes them."""
+    text = GRAPH_SCHEMA.split("Relationships")[1]
+    found: dict[str, set[tuple[str, str]]] = {}
+    for start, name, end in re.findall(r"\((\w+)\)-\[:(\w+)\]->(?=\((\w+)\))", text):
+        found.setdefault(name, set()).add((start, end))
+    starts, end = re.findall(r"^(.*) also have \[:IN_RUN\] to their (\w+)\.$", text, re.M)[0]
+    found["IN_RUN"] = {(s, end) for s in re.split(r", | and ", starts)}
+    return found
 
 
 def examples() -> list[str]:
@@ -46,6 +65,13 @@ def test_every_example_passes_the_validator() -> None:
 def test_the_described_labels_and_relationships_are_those_the_validator_knows() -> None:
     assert set(described_properties()) == set(LABELS)
     assert described_relationships() == TOPOLOGY_TYPES | RUN_TYPES
+
+
+def test_the_validator_knows_each_relationship_between_the_labels_described() -> None:
+    """ENDPOINTS decides which steps match nothing: it must be the graph the model is told of."""
+    described = described_endpoints()
+    assert len(described["IN_RUN"]) == 4
+    assert {name: set(pairs) for name, pairs in ENDPOINTS.items()} == described
 
 
 def test_the_listed_functions_are_exactly_the_allowed_ones() -> None:

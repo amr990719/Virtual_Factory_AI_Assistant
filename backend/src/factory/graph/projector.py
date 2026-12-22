@@ -77,7 +77,7 @@ MERGE (a)-[:SUSPECTED_CAUSE]->(f)
 ALERTS_CLEARED: LiteralString = """
 UNWIND $rows AS row
 MATCH (a:Alert {run_id: row.run_id, alert_id: row.alert_id})
-WHERE a.version < row.version
+WHERE a.version <= row.version
 SET a.active = false, a.cleared_at = row.simulated_time, a.clear_reason = row.reason,
     a.version = row.version
 """
@@ -86,12 +86,19 @@ UNWIND $rows AS row
 MATCH (r:SimulationRun {run_id: row.run_id})
 MATCH (m:Machine {id: row.asset_id})
 MERGE (c:ControlAction {run_id: row.run_id, command_id: row.command_id})
-ON CREATE SET c += row.fields, c.version = row.version
+ON CREATE SET c += row.fields, c.rejected = false, c.version = row.version
 MERGE (c)-[:TARGETS]->(m)
 MERGE (c)-[:IN_RUN]->(r)
 WITH row, c WHERE row.alert_id IS NOT NULL
 MATCH (a:Alert {run_id: row.run_id, alert_id: row.alert_id})
 MERGE (c)-[:TRIGGERED_BY]->(a)
+"""
+# Applied after CONTROL_ACTIONS: the rejection may come in the same entry as the decision.
+CONTROL_REJECTED: LiteralString = """
+UNWIND $rows AS row
+MATCH (c:ControlAction {run_id: row.run_id, command_id: row.command_id})
+WHERE c.version <= row.version
+SET c.rejected = true, c.rejection = row.rejection, c.version = row.version
 """
 WORK_ORDERS: LiteralString = """
 UNWIND $rows AS row
@@ -186,6 +193,7 @@ async def apply(tx: AsyncManagedTransaction, entries: Sequence[OutboxEntry]) -> 
     await run(SUSPECTED_CAUSES, [a for a in raised if a["suspected_cause"]])
     await run(ALERTS_CLEARED, sections.get("alerts_cleared", []))
     await run(CONTROL_ACTIONS, sections.get("control_actions", []))
+    await run(CONTROL_REJECTED, sections.get("control_rejected", []))
     await run(WORK_ORDERS, orders)
     await run(UNASSIGN, latest)
     await run(ASSIGN, [o for o in latest if o["engineer_id"]])

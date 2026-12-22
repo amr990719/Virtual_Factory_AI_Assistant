@@ -109,6 +109,9 @@ def step_payload(record: StepRecord, previous: dict[str, MachineKey]) -> Payload
             case _:
                 pass
     for command in record.commands:
+        # A twin's action is shown when it is decided; if the plant refuses it, it is marked.
+        if command.origin is CommandOrigin.TWIN and command.status is AckStatus.REJECTED:
+            add("control_rejected", command_id=command.command_id, rejection=command.reason)
         if command.origin is CommandOrigin.OPERATOR and command.status is AckStatus.APPLIED:
             add(
                 "control_actions",

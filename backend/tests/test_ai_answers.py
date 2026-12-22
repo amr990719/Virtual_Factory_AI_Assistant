@@ -5,6 +5,7 @@ behind the real HTTP client: no real model is used here.
 """
 
 import asyncio
+import json
 import re
 import time
 import uuid
@@ -18,9 +19,9 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 import ai_fixture
 from ai_evaluation import PLANTED, ScriptedModel, fingerprint, llm_assistant, plant_event
-from factory.ai.assistant import GENERATED_LABEL, Assistant
-from factory.ai.cypher import Rejected, run_generated
-from factory.ai.llm import graph_values
+from factory.ai.assistant import DEMO_LABEL, GENERATED_LABEL, Assistant
+from factory.ai.cypher import ROW_CAP, Rejected, run_generated, validate
+from factory.ai.llm import RETRY, graph_values
 from factory.ai.settings import AiSettings
 from factory.contract import models as m
 from factory.contract.requests import ChatRequest
@@ -459,12 +460,105 @@ async def test_generated_queries_are_validated_scoped_to_the_run_and_read_only(
             GENERATED_LABEL,
         )
         assert shown.kind == "generated_cypher" and shown.source == "neo4j"
-        assert shown.query == f"{GENERATED} LIMIT 50"
+        assert shown.query == f"{GENERATED} LIMIT {ROW_CAP + 1}"  # one more shows a cut-off
         assert shown.parameters == {"run_id": runs[name]}
         assert shown.rows == [{"alerts": counts[name]}]
     assert refused.path != "generated_cypher" and refused.mode == "DEMO"
     assert any("generated query was rejected" in n for n in refused.notes) and harmful.rejections
     assert before == after
+
+
+@in_loop
+async def test_a_result_that_was_cut_off_says_so(
+    config: FactoryConfig, stored: tuple[str, dict[str, str]]
+) -> None:
+    """The final LIMIT lets one row more than are shown through: so the answer can tell 50 rows
+    from more than 50."""
+    url, runs = stored
+    numbers = ", ".join(str(n) for n in range(1, 61))
+    many = f"UNWIND [{numbers}] AS n RETURN n"
+    exact = f"UNWIND [{numbers}] AS n WITH n WHERE n <= {ROW_CAP} RETURN n"
+    async with opened(config, url) as (sources, _, driver):
+        rows, seen = await run_generated(driver, validate(many), runs["stopped"])
+        answers = {}
+        for query in (many, exact):
+            assistant = llm_assistant(config, sources, planning(query))
+            answers[query] = await ask(assistant, "How many alerts were raised?", runs["stopped"])
+    assert (len(rows), seen) == (ROW_CAP, ROW_CAP + 1)
+    assert rows == [{"n": n} for n in range(1, ROW_CAP + 1)]
+    cut = answers[many]
+    assert cut.path == "generated_cypher" and len(cut.evidence[0].rows) == ROW_CAP
+    assert cut.answer.startswith(
+        f"The validated query returned at least {ROW_CAP + 1} rows, so the result was cut off; "
+        f"the first {ROW_CAP} are in the evidence"
+    )
+    assert f"Only the first {ROW_CAP} rows are shown." in cut.notes
+    whole = answers[exact]
+    assert whole.path == "generated_cypher" and len(whole.evidence[0].rows) == ROW_CAP
+    assert whole.answer.startswith(f"The validated query returned {ROW_CAP} rows (40 more")
+    assert "cut off" not in whole.answer and not any("Only the first" in n for n in whole.notes)
+
+
+def planning_in_turn(*queries: str) -> ScriptedModel:
+    """Plans these queries in turn, and the last one after them."""
+    plans = [planning(q).script("") for q in queries]
+    model = ScriptedModel(lambda _: plans[min(len(model.requests), len(plans)) - 1])
+    return model
+
+
+REFUSED = "MATCH (a:Alert) RETURN count(a) AS alerts"  # an alert without its run
+
+
+@in_loop
+async def test_a_refused_query_is_asked_for_once_more_and_the_second_one_answers(
+    config: FactoryConfig, stored: tuple[str, dict[str, str]]
+) -> None:
+    url, runs = stored
+    run = runs["stopped"]
+    with pytest.raises(Rejected) as refused:
+        validate(REFUSED)
+    async with opened(config, url) as (sources, engine, _):
+        fixed = planning_in_turn(REFUSED, GENERATED)
+        fixing = llm_assistant(config, sources, fixed)
+        answer = await ask(fixing, "How many alerts were raised?", run)
+        twice = planning_in_turn(REFUSED)
+        stubborn = llm_assistant(config, sources, twice)
+        fallback = await ask(stubborn, "How many alerts were raised?", run)
+        valid = planning_in_turn(GENERATED, REFUSED)
+        await ask(llm_assistant(config, sources, valid), "How many alerts were raised?", run)
+        # Plans of other kinds are never sent back, even with a refused query in them.
+        others = {}
+        for kind, intent in (("template", "MACHINE_STATUS"), ("unsupported", None)):
+            plan = {**planning(REFUSED).script(""), "kind": kind, "intent": intent}
+            others[kind] = ScriptedModel(lambda _, plan=plan: plan)
+            other = await ask(llm_assistant(config, sources, others[kind]), "Problems?", run)
+            assert other.mode == "LLM" and not any("once more" in n for n in other.notes)
+        count = await scalar(
+            engine,
+            "SELECT count(*) FROM events WHERE run_id = :r AND event_type = 'AlertRaised'",
+            r=run,
+        )
+        alert = await first_alert(engine, run, "CRITICAL")
+    assert [len(m.requests) for m in others.values()] == [1, 1]
+    # Refused, then right: answered from the second query, and the answer says so.
+    assert len(fixed.requests) == 2
+    retry = json.loads(fixed.requests[1])["messages"]
+    assert len(retry) == 4 and retry[:2] == json.loads(fixed.requests[0])["messages"]
+    assert retry[3]["content"] == RETRY.format(reason=str(refused.value).rstrip("."))
+    for body in fixed.requests:  # the reason only: nothing that the run stored
+        assert run not in body and alert["alert_id"] not in body and PLANTED not in body
+    assert (answer.mode, answer.path, answer.outcome) == ("LLM", "generated_cypher", "ANSWERED")
+    assert answer.evidence[0].rows == [{"alerts": count}]
+    assert any("asked once more" in n for n in answer.notes)
+    assert list(fixing.rejections) == [f"cypher: {refused.value}"]
+    # Refused twice: no third request, and the demo router answers.
+    assert len(twice.requests) == 2
+    assert (fallback.mode, fallback.label) == ("DEMO", DEMO_LABEL)
+    assert fallback.path != "generated_cypher" and len(stubborn.rejections) == 2
+    assert any("asked once more" in n for n in fallback.notes)
+    assert any("generated query was rejected" in n for n in fallback.notes)
+    # Right the first time: asked once.
+    assert len(valid.requests) == 1
 
 
 @in_loop
@@ -541,7 +635,9 @@ async def test_the_prompt_describes_the_projected_graph(
                 runs=list(runs.values()),
                 database_="neo4j",
             )
-            found[label] = {r["key"] for r in records} - {"version"}
+            # Only a twin action that the plant refused has a rejection; the fixture has none.
+            rare = {"rejection"} if label == "ControlAction" else set()
+            found[label] = ({r["key"] for r in records} | rare) - {"version"}
         for name in LISTED:
             label, key = name.split(".")
             records, _, _ = await driver.execute_query(

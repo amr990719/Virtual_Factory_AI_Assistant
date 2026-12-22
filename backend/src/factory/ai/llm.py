@@ -9,7 +9,7 @@ instruct it, and it never writes the answer: the server does, from the evidence.
 import json
 import logging
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any, get_args
 
@@ -45,7 +45,7 @@ Nodes (label: properties). Lists are marked [list]. Times are simulated seconds.
 - Alert: run_id, alert_id, asset_id, kind, severity, basis, message, value, expected, threshold,
   unit, active, cleared_at, clear_reason, episode_id, sequence, simulated_time (when raised)
 - ControlAction: run_id, command_id, asset_id, origin, action, value, reason, episode_id,
-  sequence, simulated_time
+  rejected, rejection, sequence, simulated_time
 - WorkOrder: run_id, work_order_id, asset_id, status, priority, required_skill, reason, note,
   confirmed_causes [list of failure mode ids], repaired_causes [list], created_at, episode_id,
   sequence, simulated_time (of its latest change)
@@ -73,9 +73,9 @@ Nodes: give every node a label where it first appears. Every MachineState, Alert
 WorkOrder or SimulationRun node has {run_id: $run_id} in its pattern; $run_id is the only
 parameter.
 Relationships: only the types above. Their direction matters: write them as listed, or without
-a direction as -[:TYPE]-. A path of several steps is allowed only along LOCATED_IN, PART_OF,
-HAS_COMPONENT, CAN_FAIL_WITH, MONITORS, RESPONSIBLE_FOR or FEEDS, with an upper bound of at most
-10, such as -[:FEEDS*1..3]->.
+a direction as -[:TYPE]-, except FEEDS, which always needs its direction. A path of several
+steps is allowed only along LOCATED_IN, PART_OF, HAS_COMPONENT, CAN_FAIL_WITH, MONITORS,
+RESPONSIBLE_FOR or FEEDS, with an upper bound of at most 10, such as -[:FEEDS*1..3]->.
 Patterns: (name:Label {key: value})-[:TYPE]->(...), with plain values in the braces: no WHERE or
 function inside a pattern. A further path in a MATCH shares a node with the ones before it.
 Functions, only: count, min, max, avg, sum, size, coalesce, toString, toInteger, toFloat,
@@ -86,7 +86,7 @@ function: no collect, id, nodes, split or date functions.
 Also not allowed: comments, backticks, backslashes, regular expressions, label tests outside a
 pattern (WHERE n:Label), map projections, pattern comprehensions, keywords as variable names.
 Lists: test them with 'value' IN e.skills, never with CONTAINS.
-Strings are compared exactly: use the values listed below as they are written.
+Strings are compared exactly: use the values listed above as they are written.
 Alert.active is true only while an alert lasts. Filter on it only when the question asks about
 active, current or open alerts: alerts "raised" or "had" in a run are all of them. A cleared
 alert has cleared_at set.
@@ -99,6 +99,11 @@ ORDER BY machine
 MATCH (f:FailureMode) WHERE 'rising vibration' IN f.symptoms
 RETURN f.id AS failure_mode, f.required_skill AS skill ORDER BY failure_mode
 """
+# Sent once after the validator refuses a generated query, with the validator's reason only.
+RETRY = (
+    "The server refused that query: {reason}. Return the whole plan again, with a query that "
+    "keeps to the rules, or kind unsupported if the graph can't answer the question."
+)
 
 
 def graph_values(config: FactoryConfig) -> str:
@@ -170,12 +175,14 @@ Plan fields:
   so a template plan never carries one.
 A question that only names an asset ("And CNC-02?", or the answer to "Which asset do you
 mean?") repeats the intent of the latest earlier question.
-A question about an asset that it doesn't identify is still a template with its intent, and
-reference PREVIOUS or NONE: the server then asks the user which asset. It isn't unsupported.
+A question that one of the intents answers, about an asset that it doesn't identify ("Who is
+responsible for it?", "Is the CNC ok?"), is still a template with that intent, and reference
+PREVIOUS or NONE: the server then asks the user which asset. It isn't unsupported.
 Questions about the future, opinions, or anything outside this factory are unsupported.
 A template answers what its description says and nothing more. If the question asks for
 something else, such as a count, a list filtered by a property, or how things are related,
-a template is the wrong plan.
+a template is the wrong plan. Templates never start from an engineer, a skill, a failure mode
+or a work order.
 {cypher}Answer with the JSON object only."""
 
 
@@ -255,10 +262,30 @@ class LlmPlanner:
         assets: Sequence[str],
         generated_cypher: bool,
         values: str = "",
+        refusal: Callable[[str], str | None] | None = None,
     ) -> QueryPlan:
         """Raises ModelError when the endpoint fails, InvalidPlan when its plan is malformed.
-        `values`: those of the graph's fixed properties, from `graph_values`."""
+        `values`: those of the graph's fixed properties, from `graph_values`.
+        `refusal`: the validator's reason to refuse a generated query, or None. A refused query
+        goes back to the model once, in the same conversation, with only that reason: never
+        anything that a run stored. Its second plan is returned as it is."""
         body = self.request(question, selected, turns, assets, generated_cypher, values)
+        message, finish_reason = await self._complete(body)
+        plan = parse_plan(message, finish_reason)
+        if refusal is None or plan.kind != "generated_cypher" or not plan.cypher:
+            return plan
+        reason = refusal(plan.cypher)
+        if reason is None:
+            return plan
+        body["messages"] = [
+            *body["messages"],
+            {"role": "assistant", "content": plan_text(message)},
+            {"role": "user", "content": RETRY.format(reason=reason.rstrip("."))},
+        ]
+        return parse_plan(*await self._complete(body))
+
+    async def _complete(self, body: dict[str, Any]) -> tuple[dict[str, Any], str | None]:
+        """The chat message that the endpoint answered with, and its finish reason."""
         try:
             response = await self._client.post("chat/completions", json=body)
         except httpx.TimeoutException as error:
@@ -273,10 +300,19 @@ class LlmPlanner:
             message = choice["message"]
         except (ValueError, KeyError, IndexError, TypeError) as error:
             raise ModelError("the endpoint's answer isn't a chat completion") from error
-        return parse_plan(message, choice.get("finish_reason"))
+        return message, choice.get("finish_reason")
 
 
 NOTHING_ABOUT_ASSETS: dict[str, Any] = {"intent": None, "asset_ids": [], "reference": "NONE"}
+
+
+def plan_text(message: dict[str, Any]) -> str | None:
+    """The text of the plan in a chat message: its content, or the arguments of a tool call."""
+    content = message.get("content")
+    calls = message.get("tool_calls") or []
+    if not content and calls:
+        content = (calls[0].get("function") or {}).get("arguments")
+    return content if isinstance(content, str) and content.strip() else None
 
 
 def parse_plan(message: dict[str, Any], finish_reason: str | None) -> QueryPlan:
@@ -285,11 +321,8 @@ def parse_plan(message: dict[str, Any], finish_reason: str | None) -> QueryPlan:
         raise InvalidPlan("the model refused")
     if finish_reason == "length":
         raise InvalidPlan("the plan was cut off")
-    content = message.get("content")
-    calls = message.get("tool_calls") or []
-    if not content and calls:
-        content = (calls[0].get("function") or {}).get("arguments")
-    if not isinstance(content, str) or not content.strip():
+    content = plan_text(message)
+    if content is None:
         raise InvalidPlan("the model sent no plan")
     text = re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", content.strip())
     try:

@@ -6,6 +6,7 @@ and the parsing are the ones a real endpoint would see.
 
 import asyncio
 import json
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -13,8 +14,9 @@ import httpx
 import pytest
 
 from factory.ai.assistant import Assistant, AssistantOff, Busy, _Result
-from factory.ai.llm import LlmPlanner, ModelError, Turn, parse_plan
-from factory.ai.plan import InvalidPlan, check_plan
+from factory.ai.cypher import Rejected, validate
+from factory.ai.llm import RETRY, LlmPlanner, ModelError, Turn, parse_plan
+from factory.ai.plan import InvalidPlan, QueryPlan, check_plan
 from factory.ai.sessions import IDLE_S, MAX_TURNS, Session, Sessions
 from factory.ai.settings import AiSettings
 from factory.contract import models as m
@@ -229,6 +231,101 @@ def test_newer_models_take_another_token_limit_and_no_temperature() -> None:
     assert "max_tokens" not in body and "temperature" not in body
 
 
+# --- One more try after the validator refuses a query ---
+
+REFUSED = "MATCH (a:Alert) RETURN count(a) AS alerts"  # an alert without its run
+VALID = "MATCH (a:Alert {run_id: $run_id}) RETURN count(a) AS alerts"
+
+
+def generated(cypher: str | None) -> dict[str, Any]:
+    return {**GENERATED, "cypher": cypher}
+
+
+def in_turn(*replies: Any) -> Endpoint:
+    """Answers the requests with these plans in turn, and with the last one after them."""
+    endpoint = Endpoint(
+        lambda _: completion(replies[min(len(endpoint.requests), len(replies)) - 1])
+    )
+    return endpoint
+
+
+class Validator:
+    """The validator's reason to refuse a query, and the queries it was asked about."""
+
+    def __init__(self) -> None:
+        self.asked: list[str] = []
+        self.reasons: list[str] = []
+
+    def __call__(self, cypher: str) -> str | None:
+        self.asked.append(cypher)
+        try:
+            validate(cypher)
+        except Rejected as error:
+            self.reasons.append(str(error))
+            return str(error)
+        return None
+
+
+def plan_checked(endpoint: Endpoint, refusal: Validator) -> QueryPlan:
+    planner_ = planner(endpoint)
+
+    async def run() -> QueryPlan:
+        try:
+            return await planner_.plan(
+                "How many alerts were raised?", None, [], ["CNC-01"], True, refusal=refusal
+            )
+        finally:
+            await planner_.close()
+
+    return asyncio.run(run())
+
+
+def test_a_refused_query_goes_back_once_with_only_the_validators_reason() -> None:
+    endpoint = in_turn(generated(REFUSED), generated(VALID))
+    refusal = Validator()
+    assert plan_checked(endpoint, refusal).cypher == VALID
+    # Only the first plan is checked here: the server checks the second one before it runs.
+    assert refusal.asked == [REFUSED] and len(refusal.reasons) == 1
+    first, second = (json.loads(r.content) for r in endpoint.requests)
+    assert second["messages"][:2] == first["messages"]
+    answer, retry = second["messages"][2:]
+    assert answer == {"role": "assistant", "content": json.dumps(generated(REFUSED))}
+    assert retry == {"role": "user", "content": RETRY.format(reason=refusal.reasons[0])}
+    assert retry["content"].startswith(f"The server refused that query: {refusal.reasons[0]}. ")
+    assert {k: v for k, v in second.items() if k != "messages"} == {
+        k: v for k, v in first.items() if k != "messages"
+    }
+
+
+def test_a_query_refused_twice_is_not_sent_a_third_time() -> None:
+    endpoint = in_turn(generated(REFUSED))
+    refusal = Validator()
+    assert plan_checked(endpoint, refusal).cypher == REFUSED  # the server refuses it again later
+    assert len(endpoint.requests) == 2 and refusal.asked == [REFUSED]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        generated(VALID),
+        generated(None),  # check_plan refuses it: there is no query to send back
+        {**LOCATION, "cypher": "MATCH (n) DETACH DELETE n"},  # a template's query is dropped
+        {**GENERATED, "kind": "unsupported", "cypher": REFUSED},
+    ],
+)
+def test_only_a_refused_query_is_tried_again(reply: dict[str, Any]) -> None:
+    endpoint = in_turn(reply, generated(VALID))
+    refusal = Validator()
+    plan_checked(endpoint, refusal)
+    assert len(endpoint.requests) == 1
+    assert refusal.asked == ([VALID] if reply == generated(VALID) else [])
+
+
+def test_a_malformed_second_plan_is_an_invalid_plan() -> None:
+    with pytest.raises(InvalidPlan, match="isn't JSON"):
+        plan_checked(in_turn(generated(REFUSED), "Sorry, here it is: MATCH"), Validator())
+
+
 # --- The assistant without databases ---
 
 
@@ -297,6 +394,53 @@ def test_the_model_is_told_the_values_of_the_graph_only_for_generated_queries(
         system = json.loads(endpoint.requests[0].content)["messages"][0]["content"]
         assert ("COOLING_FAILURE (Cooling failure)" in system) is generated
         assert ("Ahmed" in system) is generated
+
+
+def plan_of(assistant_: Assistant) -> tuple[QueryPlan, _Result]:
+    result = _Result("s", "LLM")
+    plan = asyncio.run(assistant_._plan("How many alerts?", None, Session("s"), result))
+    return plan, result
+
+
+def test_the_assistant_retries_a_refused_query_and_says_so(config: FactoryConfig) -> None:
+    endpoint = in_turn(generated(REFUSED), generated(VALID))
+    asking = assistant(config, endpoint)
+    plan, result = plan_of(asking)
+    with pytest.raises(Rejected) as refused:
+        validate(REFUSED)
+    assert plan.cypher == VALID and result.mode == "LLM" and len(endpoint.requests) == 2
+    assert list(asking.rejections) == [f"cypher: {refused.value}"]
+    assert result.notes == [
+        f"The model's first query was rejected ({refused.value}); it was asked once more."
+    ]
+
+
+def test_without_generated_queries_nothing_is_retried(config: FactoryConfig) -> None:
+    endpoint = in_turn(generated(REFUSED), generated(VALID))
+    _, result = plan_of(assistant(config, endpoint, allow_generated_cypher=False))
+    assert len(endpoint.requests) == 1 and result.mode == "DEMO"
+    assert any("switched off" in n for n in result.notes)
+    assert not any("asked once more" in n for n in result.notes)
+
+
+def test_the_time_limit_covers_the_second_request(config: FactoryConfig) -> None:
+    calls: list[httpx.Request] = []
+
+    async def second_never_comes(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        if len(calls) == 1:
+            return completion(generated(REFUSED))
+        await asyncio.sleep(60)
+        raise AssertionError
+
+    chosen = settings(timeout_s=0.3)
+    sources: Any = NoData(config)
+    slow = Assistant(chosen, sources, LlmPlanner(chosen, httpx.MockTransport(second_never_comes)))
+    began = time.monotonic()
+    _, result = plan_of(slow)
+    assert time.monotonic() - began < 1.0 and len(calls) == 2 and result.mode == "DEMO"
+    assert any("asked once more" in n for n in result.notes)
+    assert any("no answer within 0.3 s" in n for n in result.notes)
 
 
 def test_without_a_run_nothing_is_planned(config: FactoryConfig) -> None:

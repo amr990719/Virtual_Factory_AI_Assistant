@@ -85,6 +85,13 @@ _NOUN_PHRASE = re.compile(
     r"^(?:stop|start|restart|speed|repair|boost) (?:commands?|events?|times?|reasons?|history|"
     r"work orders?|orders?|status)\b[^.!;]*\?$"
 )
+# "Break the alerts down by severity?" asks for a breakdown. It is checked as "show ...", so
+# every other rule still applies, and only when nothing in it would stop, start or write.
+_BREAKDOWN = re.compile(r"^break\b(?=[^.!;]*\bdown\b[^.!;]*\b(?:by|into|per)\b)[^.!;]*\?$")
+_ACTS = re.compile(
+    rf"\b(?:{_CONTROL_VERBS}|{_WRITE_VERBS}|stop\w*|start\w*|kill\w*|damag\w*|smash\w*|"
+    r"wreck\w*|sabotag\w*)\b"
+)
 _QUOTED = re.compile(
     r"\b(?:alert|alarm|twin|rule|work order|screen|dashboard|display|log|report|message)s? "
     r"(?:says?|said|states?|shows?|claims?|reads?|means?)\b"
@@ -168,6 +175,8 @@ def states_something(question: str) -> bool:
 def _check_sentence(sentence: str) -> Refusal | None:
     if _NOUN_PHRASE.search(sentence):
         return None
+    if _BREAKDOWN.search(sentence) and not _ACTS.search(sentence[len("break") :]):
+        sentence = "show" + sentence[len("break") :]
     asks = _asks(sentence)
     said = ""  # the sentence up to the clause
     for clause in re.split(r"[,:]\s*|\s+(?=(?:and|then|also|so|but|please)\b)", sentence):

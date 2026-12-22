@@ -268,10 +268,31 @@ class Assistant:
         if self.planner is None:
             return route(question, self.assets, session.last_intent())
         generated = self.settings.allow_generated_cypher
+
+        def refusal(cypher: str) -> str | None:
+            """The validator's reason, which goes back to the model once. Only the reason:
+            errors from running the query, and what it found, never do."""
+            try:
+                validate(cypher)
+            except Rejected as error:
+                self.rejections.append(f"cypher: {error}")
+                result.notes.append(
+                    f"The model's first query was rejected ({error}); it was asked once more."
+                )
+                return str(error)
+            return None
+
         try:
+            # The second request, if any, shares the time limit and the slot.
             async with asyncio.timeout(self.settings.timeout_s), self._model_slots:
                 plan = await self.planner.plan(
-                    question, selected, list(session.turns), self.assets, generated, self.values
+                    question,
+                    selected,
+                    list(session.turns),
+                    self.assets,
+                    generated,
+                    self.values,
+                    refusal if generated else None,
                 )
             check_plan(plan, set(self.assets), generated)
             return plan
@@ -391,17 +412,23 @@ class Assistant:
                 "generated_cypher",
             )
         )
-        if seen > ROW_CAP:
-            reply.notes.append(f"Only the first {ROW_CAP} rows are shown.")
+        # validate() lets one row more than ROW_CAP through, so that a cut-off shows here.
+        cut_off = seen > ROW_CAP
+        if cut_off:
+            reply.notes.append(f"Only the first {len(rows)} rows are shown.")
         if not rows:
             reply.answer = "The validated query found nothing."
         else:
             lines = [", ".join(f"{k}: {_short(v)}" for k, v in row.items()) for row in rows[:10]]
-            more = f" ({len(rows) - 10} more in the evidence)" if len(rows) > 10 else ""
-            reply.answer = (
-                f"The validated query returned {len(rows)} row{'s' if len(rows) != 1 else ''}"
-                f"{more}: " + "; ".join(lines) + "."
-            )
+            if cut_off:
+                counted = (
+                    f"at least {seen} rows, so the result was cut off; the first {len(rows)} "
+                    f"are in the evidence, and the first {len(lines)} are"
+                )
+            else:
+                more = f" ({len(rows) - 10} more in the evidence)" if len(rows) > 10 else ""
+                counted = f"{len(rows)} row{'s' if len(rows) != 1 else ''}{more}"
+            reply.answer = f"The validated query returned {counted}: " + "; ".join(lines) + "."
         reply.notes.append("A model wrote this query; the server checked it and ran it read-only.")
         return reply
 

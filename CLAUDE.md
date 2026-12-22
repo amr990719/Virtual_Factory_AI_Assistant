@@ -17,6 +17,7 @@ uv run factory-sim run cooling_failure --out runs/demo
 uv run python ../eval/twin_evaluation.py   # rewrites eval/reports/twin.md, takes minutes
 uv run python ../eval/ai_evaluation.py     # rewrites eval/reports/ai.md, needs the databases
 uv run python ../eval/cypher_fuzz.py       # after changing ai/cypher.py, needs the databases
+uv run python ../eval/ai_accuracy.py --live --repeats 2   # right rows of generated queries
 uv run factory-contract                  # after changing factory/contract/: rewrites the schemas
 uv run python -m factory.persistence.migrate "what changed"   # after changing tables.py
 ```

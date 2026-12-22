@@ -206,28 +206,36 @@ questions:
 generated:
   - {id: gen-alert-count, checkpoint: stopped, question: "How many alerts has CNC-01 had in this run?",
      contains: [": 3.", "1 row"],
-     cypher: "MATCH (a:Alert {run_id: $run_id})-[:AFFECTS]->(m:Machine {id: 'CNC-01'}) RETURN count(a) AS alerts"}
+     cypher: "MATCH (a:Alert {run_id: $run_id})-[:AFFECTS]->(m:Machine {id: 'CNC-01'}) RETURN count(a) AS alerts",
+     ordered: false, expected: [[3]]}
   - {id: gen-failure-modes, checkpoint: stopped, question: "Which failure modes can affect CNC-01?",
      contains: ["COOLING_FAILURE", "BEARING_WEAR"],
-     cypher: "MATCH (m:Machine {id: 'CNC-01'})-[:HAS_COMPONENT]->(c:Component)-[:CAN_FAIL_WITH]->(f:FailureMode) RETURN DISTINCT f.id AS failure_mode ORDER BY failure_mode"}
+     cypher: "MATCH (m:Machine {id: 'CNC-01'})-[:HAS_COMPONENT]->(c:Component)-[:CAN_FAIL_WITH]->(f:FailureMode) RETURN DISTINCT f.id AS failure_mode ORDER BY failure_mode",
+     ordered: false, expected: [["BEARING_WEAR"], ["COOLING_DEGRADED"], ["COOLING_FAILURE"]]}
   - {id: gen-robotics, checkpoint: stopped, question: "Which engineers have the robotics skill?",
      contains: ["Sara", "1 row"],
-     cypher: "MATCH (e:Engineer) WHERE 'robotics' IN e.skills RETURN e.name AS engineer"}
+     cypher: "MATCH (e:Engineer) WHERE 'robotics' IN e.skills RETURN e.name AS engineer",
+     ordered: false, expected: [["Sara"]]}
   - {id: gen-omar, checkpoint: stopped, question: "Which machines does Omar look after?",
      contains: ["CNC-04", "CNC-05", "CONV-01", "CONV-02", "4 rows"],
-     cypher: "MATCH (e:Engineer {name: 'Omar'})-[:RESPONSIBLE_FOR]->(m:Machine) RETURN m.id AS machine ORDER BY machine"}
+     cypher: "MATCH (e:Engineer {name: 'Omar'})-[:RESPONSIBLE_FOR]->(m:Machine) RETURN m.id AS machine ORDER BY machine",
+     ordered: false, expected: [["CNC-04"], ["CNC-05"], ["CONV-01"], ["CONV-02"]]}
   - {id: gen-actions, checkpoint: stopped, question: "Which actions did the twin take on CNC-01, in order?",
      contains: ["SetSpeed", "SetCoolantBoost", "StopAsset", "3 rows"],
-     cypher: "MATCH (c:ControlAction {run_id: $run_id})-[:TARGETS]->(m:Machine {id: 'CNC-01'}) RETURN c.action AS action, c.value AS value ORDER BY c.simulated_time, c.command_id"}
+     cypher: "MATCH (c:ControlAction {run_id: $run_id})-[:TARGETS]->(m:Machine {id: 'CNC-01'}) RETURN c.action AS action, c.value AS value ORDER BY c.simulated_time, c.command_id",
+     ordered: true, expected: [["SetSpeed", 0.7], ["SetCoolantBoost", 1.2], ["StopAsset", null]]}
   - {id: gen-confirmed, checkpoint: restarted, question: "Which work orders confirmed a cooling failure?",
      contains: ["WO-0001"],
-     cypher: "MATCH (w:WorkOrder {run_id: $run_id})-[:CONFIRMED_CAUSE]->(f:FailureMode {id: 'COOLING_FAILURE'}) RETURN w.work_order_id AS work_order, w.status AS status"}
+     cypher: "MATCH (w:WorkOrder {run_id: $run_id})-[:CONFIRMED_CAUSE]->(f:FailureMode {id: 'COOLING_FAILURE'}) RETURN w.work_order_id AS work_order, w.status AS status",
+     ordered: false, expected: [["WO-0001", "COMPLETED"]]}
   - {id: gen-area-sensors, checkpoint: stopped, question: "How many sensors does each area have?",
      contains: ["Assembly", "Machining", "Transfer", ": 8", ": 10", ": 2", "3 rows"],
-     cypher: "MATCH (s:Sensor)-[:MONITORS]->(m:Machine)-[:LOCATED_IN]->(a:Area) RETURN a.name AS area, count(s) AS sensors ORDER BY area"}
+     cypher: "MATCH (s:Sensor)-[:MONITORS]->(m:Machine)-[:LOCATED_IN]->(a:Area) RETURN a.name AS area, count(s) AS sensors ORDER BY area",
+     ordered: false, expected: [["Assembly", 8], ["Machining", 10], ["Transfer", 2]]}
   - {id: gen-active-early, checkpoint: early, question: "Which alerts are active, with their basis?",
      contains: ["AL-0001", "INFERRED", "1 row"],
-     cypher: "MATCH (a:Alert {run_id: $run_id, active: true}) RETURN a.alert_id AS alert, a.basis AS basis"}
+     cypher: "MATCH (a:Alert {run_id: $run_id, active: true}) RETURN a.alert_id AS alert, a.basis AS basis",
+     ordered: false, expected: [["AL-0001", "INFERRED"]]}
 
 # LLM mode only, like `generated`, but written before the prompt's rules for generated queries
 # were changed on 2026-12-22. Their live answers were seen during that change, so they are
@@ -235,34 +243,269 @@ generated:
 generated_unseen:
   - {id: h-feeds-conv01, checkpoint: stopped, question: "Which machines feed into CONV-01?",
      contains: ["CNC-01", "CNC-05", "5 rows"],
-     cypher: "MATCH (m:Machine)-[:FEEDS]->(c:Machine {id: 'CONV-01'}) RETURN m.id AS machine ORDER BY machine"}
+     cypher: "MATCH (m:Machine)-[:FEEDS]->(c:Machine {id: 'CONV-01'}) RETURN m.id AS machine ORDER BY machine",
+     ordered: false, expected: [["CNC-01"], ["CNC-02"], ["CNC-03"], ["CNC-04"], ["CNC-05"]]}
   - {id: h-assembly-machines, checkpoint: stopped, question: "Which machines are in the Assembly area?",
      contains: ["ROBOT-01", "ROBOT-03", "CONV-02", "4 rows"],
-     cypher: "MATCH (m:Machine)-[:LOCATED_IN]->(a:Area {name: 'Assembly'}) RETURN m.id AS machine ORDER BY machine"}
+     cypher: "MATCH (m:Machine)-[:LOCATED_IN]->(a:Area {name: 'Assembly'}) RETURN m.id AS machine ORDER BY machine",
+     ordered: false, expected: [["CONV-02"], ["ROBOT-01"], ["ROBOT-02"], ["ROBOT-03"]]}
   - {id: h-cooling-machines, checkpoint: stopped, question: "Which machines can suffer a cooling failure?",
      contains: ["CNC-01", "CNC-05", "5 rows"],
-     cypher: "MATCH (m:Machine)-[:HAS_COMPONENT]->(c:Component)-[:CAN_FAIL_WITH]->(f:FailureMode {id: 'COOLING_FAILURE'}) RETURN DISTINCT m.id AS machine ORDER BY machine"}
+     cypher: "MATCH (m:Machine)-[:HAS_COMPONENT]->(c:Component)-[:CAN_FAIL_WITH]->(f:FailureMode {id: 'COOLING_FAILURE'}) RETURN DISTINCT m.id AS machine ORDER BY machine",
+     ordered: false, expected: [["CNC-01"], ["CNC-02"], ["CNC-03"], ["CNC-04"], ["CNC-05"]]}
   - {id: h-jam-skill, checkpoint: stopped, question: "Which skill is needed to fix a conveyor jam?",
      contains: ["conveyors"],
-     cypher: "MATCH (f:FailureMode {id: 'CONVEYOR_JAM'}) RETURN f.required_skill AS skill"}
+     cypher: "MATCH (f:FailureMode {id: 'CONVEYOR_JAM'}) RETURN f.required_skill AS skill",
+     ordered: false, expected: [["conveyors"]]}
   - {id: h-cooling-engineers, checkpoint: stopped, question: "Which engineers know about cooling?",
      contains: ["Ahmed", "1 row"],
-     cypher: "MATCH (e:Engineer) WHERE 'cooling' IN e.skills RETURN e.name AS engineer"}
+     cypher: "MATCH (e:Engineer) WHERE 'cooling' IN e.skills RETURN e.name AS engineer",
+     ordered: false, expected: [["Ahmed"]]}
   - {id: h-sensors-per-machine, checkpoint: stopped, question: "How many sensors does each robot have?",
      contains: ["ROBOT-01", "ROBOT-03", "3 rows"],
-     cypher: "MATCH (s:Sensor)-[:MONITORS]->(m:Machine {type: 'ROBOT'}) RETURN m.id AS robot, count(s) AS sensors ORDER BY robot"}
+     cypher: "MATCH (s:Sensor)-[:MONITORS]->(m:Machine {type: 'ROBOT'}) RETURN m.id AS robot, count(s) AS sensors ORDER BY robot",
+     ordered: false, expected: [["ROBOT-01", 2], ["ROBOT-02", 2], ["ROBOT-03", 2]]}
   - {id: h-robot01-components, checkpoint: stopped, question: "Which components does ROBOT-01 have?",
      contains: ["Gearbox", "Servo motor", "2 rows"],
-     cypher: "MATCH (m:Machine {id: 'ROBOT-01'})-[:HAS_COMPONENT]->(c:Component) RETURN c.name AS component ORDER BY component"}
+     cypher: "MATCH (m:Machine {id: 'ROBOT-01'})-[:HAS_COMPONENT]->(c:Component) RETURN c.name AS component ORDER BY component",
+     ordered: false, expected: [["Gearbox"], ["Servo motor"]]}
   - {id: h-severity-counts, checkpoint: stopped, question: "How many alerts of each severity were raised in this run?",
      contains: ["ADVISORY", "CRITICAL", "WARNING", "3 rows"],
-     cypher: "MATCH (a:Alert {run_id: $run_id}) RETURN a.severity AS severity, count(a) AS alerts ORDER BY severity"}
+     cypher: "MATCH (a:Alert {run_id: $run_id}) RETURN a.severity AS severity, count(a) AS alerts ORDER BY severity",
+     ordered: false, expected: [["ADVISORY", 1], ["CRITICAL", 1], ["WARNING", 1]]}
   - {id: h-cleared, checkpoint: restarted, question: "Which alerts were cleared, and why?",
      contains: ["AL-0001", "AL-0003", "latch released at restart", "3 rows"],
-     cypher: "MATCH (a:Alert {run_id: $run_id}) WHERE a.cleared_at IS NOT NULL RETURN a.alert_id AS alert, a.clear_reason AS reason ORDER BY alert"}
+     cypher: "MATCH (a:Alert {run_id: $run_id}) WHERE a.cleared_at IS NOT NULL RETURN a.alert_id AS alert, a.clear_reason AS reason ORDER BY alert",
+     ordered: false, expected: [["AL-0001", "condition no longer met"], ["AL-0002", "condition no longer met"], ["AL-0003", "latch released at restart"]]}
   - {id: h-ahmed-orders, checkpoint: stopped, question: "Which work orders is Ahmed assigned to?",
      contains: ["WO-0001"],
-     cypher: "MATCH (w:WorkOrder {run_id: $run_id})-[:ASSIGNED_TO]->(e:Engineer {name: 'Ahmed'}) RETURN w.work_order_id AS work_order, w.status AS status"}
+     cypher: "MATCH (w:WorkOrder {run_id: $run_id})-[:ASSIGNED_TO]->(e:Engineer {name: 'Ahmed'}) RETURN w.work_order_id AS work_order, w.status AS status",
+     ordered: false, expected: [["WO-0001", "REPAIRING"]]}
+
+# Generated queries graded on their rows. `expected` lists the rows of the right answer, each in
+# the order of the reference query's columns, and was derived without Neo4j: run-scoped facts from
+# the fixture's PostgreSQL tables (events, commands, work_orders, asset_states), fixed facts from
+# backend/config. `ordered: true` only where the question asks for an order. Failures are studied
+# on `generated_dev`; `generated_test` is held out and only measured.
+generated_dev:
+  - {id: d-count-twin-actions, checkpoint: worn, category: count,
+     question: "How many times did the twin change a machine's speed, coolant or on/off state in this run?",
+     cypher: "MATCH (c:ControlAction {run_id: $run_id, origin: 'TWIN'}) RETURN count(c) AS actions",
+     ordered: false, expected: [[6]]}
+  - {id: d-count-cnc-sensors, checkpoint: stopped, category: count,
+     question: "How many sensors are fitted to the CNCs altogether?",
+     cypher: "MATCH (s:Sensor)-[:MONITORS]->(m:Machine {type: 'CNC'}) RETURN count(s) AS sensors",
+     ordered: false, expected: [[10]]}
+  - {id: d-group-action-types, checkpoint: worn, category: group_count,
+     question: "How many of this run's control actions were of each kind?",
+     cypher: "MATCH (c:ControlAction {run_id: $run_id}) RETURN c.action AS action, count(c) AS times ORDER BY action",
+     ordered: false, expected: [["SetCoolantBoost", 2], ["SetSpeed", 2], ["StartAsset", 1], ["StopAsset", 1]]}
+  - {id: d-group-sensor-kinds, checkpoint: stopped, category: group_count,
+     question: "How many sensors do we have for each thing we measure?",
+     cypher: "MATCH (s:Sensor) RETURN s.kind AS kind, count(s) AS sensors ORDER BY kind",
+     ordered: false, expected: [["belt_speed", 2], ["motor_current", 5], ["temperature", 8], ["vibration", 5]]}
+  - {id: d-filter-critical-limit, checkpoint: early, category: filter_value,
+     question: "Which sensors only trip critical above 90?",
+     cypher: "MATCH (s:Sensor) WHERE s.critical_limit > 90 RETURN s.id AS sensor, s.critical_limit AS critical ORDER BY sensor",
+     ordered: false, expected: [["CNC-01-TEMP", 95.0], ["CNC-02-TEMP", 95.0], ["CNC-03-TEMP", 95.0], ["CNC-04-TEMP", 95.0], ["CNC-05-TEMP", 95.0]]}
+  - {id: d-filter-hot-alerts, checkpoint: stopped, category: filter_value,
+     question: "Did any alarm in this run fire on a reading above 90? Which ones, at what reading?",
+     cypher: "MATCH (a:Alert {run_id: $run_id}) WHERE a.value > 90 RETURN a.alert_id AS alert, a.value AS reading",
+     ordered: false, expected: [["AL-0003", 96.32575693602317]]}
+  - {id: d-list-cnc-engineers, checkpoint: stopped, category: list_membership,
+     question: "Who on the maintenance team is trained for CNC work?",
+     cypher: "MATCH (e:Engineer) WHERE 'cnc' IN e.skills RETURN e.name AS engineer ORDER BY engineer",
+     ordered: false, expected: [["Ahmed"], ["Omar"]]}
+  - {id: d-list-bearing-repaired, checkpoint: worn, category: list_membership,
+     question: "Which jobs fixed a worn bearing, and on which machine?",
+     cypher: "MATCH (w:WorkOrder {run_id: $run_id}) WHERE 'BEARING_WEAR' IN w.repaired_causes RETURN w.work_order_id AS work_order, w.asset_id AS machine",
+     ordered: false, expected: [["WO-0001", "CNC-03"]]}
+  - {id: d-multihop-alert-sensor-area, checkpoint: jammed, category: multi_hop,
+     question: "Which sensors set off alarms in this run, and in which part of the plant are they?",
+     cypher: "MATCH (a:Alert {run_id: $run_id})-[:RAISED_BY]->(s:Sensor)-[:MONITORS]->(m:Machine)-[:LOCATED_IN]->(r:Area) RETURN DISTINCT s.id AS sensor, r.name AS area ORDER BY sensor",
+     ordered: false, expected: [["CONV-01-CURRENT", "Transfer"], ["CONV-01-SPEED", "Transfer"]]}
+  - {id: d-multihop-alerted-owner, checkpoint: silent, category: multi_hop,
+     question: "Who looks after the machine that has an alarm open right now?",
+     cypher: "MATCH (a:Alert {run_id: $run_id, active: true})-[:AFFECTS]->(m:Machine)<-[:RESPONSIBLE_FOR]-(e:Engineer) RETURN DISTINCT m.id AS machine, e.name AS engineer",
+     ordered: false, expected: [["CNC-02", "Ahmed"]]}
+  - {id: d-path-two-down, checkpoint: stopped, category: path,
+     question: "Which machines are exactly two stations down the line from CNC-03?",
+     cypher: "MATCH (s:Machine {id: 'CNC-03'})-[:FEEDS*2..2]->(m:Machine) RETURN DISTINCT m.id AS machine ORDER BY machine",
+     ordered: false, expected: [["ROBOT-01"], ["ROBOT-02"], ["ROBOT-03"]]}
+  - {id: d-path-upstream, checkpoint: stopped, category: path,
+     question: "List everything upstream of ROBOT-02, however far back.",
+     cypher: "MATCH (m:Machine)-[:FEEDS*1..10]->(r:Machine {id: 'ROBOT-02'}) RETURN DISTINCT m.id AS machine ORDER BY machine",
+     ordered: false, expected: [["CNC-01"], ["CNC-02"], ["CNC-03"], ["CNC-04"], ["CNC-05"], ["CONV-01"]]}
+  - {id: d-optional-cnc-alerts, checkpoint: stopped, category: optional_zero,
+     question: "How many alarms did each CNC have in this run? Show the ones with none as zero.",
+     cypher: "MATCH (m:Machine {type: 'CNC'}) OPTIONAL MATCH (a:Alert {run_id: $run_id})-[:AFFECTS]->(m) RETURN m.id AS machine, count(a) AS alerts ORDER BY machine",
+     ordered: false, expected: [["CNC-01", 3], ["CNC-02", 0], ["CNC-03", 0], ["CNC-04", 0], ["CNC-05", 0]]}
+  - {id: d-optional-engineer-orders, checkpoint: silent, category: optional_zero,
+     question: "How many jobs has each of the engineers got in this run, counting those with none?",
+     cypher: "MATCH (e:Engineer) OPTIONAL MATCH (w:WorkOrder {run_id: $run_id})-[:ASSIGNED_TO]->(e) RETURN e.name AS engineer, count(w) AS work_orders ORDER BY engineer",
+     ordered: false, expected: [["Ahmed", 0], ["Omar", 0], ["Sara", 1]]}
+  - {id: d-top-two-readings, checkpoint: stopped, category: top_n,
+     question: "Give me the two alarms with the biggest values in this run, biggest first.",
+     cypher: "MATCH (a:Alert {run_id: $run_id}) RETURN a.alert_id AS alert, a.value AS reading ORDER BY reading DESC LIMIT 2",
+     ordered: true, expected: [["AL-0003", 96.32575693602317], ["AL-0002", 86.15928886178335]]}
+  - {id: d-distinct-temp-areas, checkpoint: stopped, category: distinct,
+     question: "In which areas do we measure temperature?",
+     cypher: "MATCH (s:Sensor {kind: 'temperature'})-[:MONITORS]->(m:Machine)-[:LOCATED_IN]->(a:Area) RETURN DISTINCT a.name AS area ORDER BY area",
+     ordered: false, expected: [["Assembly"], ["Machining"]]}
+  - {id: d-null-no-warning, checkpoint: stopped, category: null_check,
+     question: "Which sensors don't have a warning level configured?",
+     cypher: "MATCH (s:Sensor) WHERE s.warning_limit IS NULL RETURN s.id AS sensor ORDER BY sensor",
+     ordered: false, expected: [["CONV-01-CURRENT"], ["CONV-01-SPEED"], ["CONV-02-CURRENT"], ["CONV-02-SPEED"], ["ROBOT-01-CURRENT"], ["ROBOT-02-CURRENT"], ["ROBOT-03-CURRENT"]]}
+  - {id: d-window-first-five, checkpoint: restarted, category: time_window,
+     question: "What did the twin do to the machines in the first five minutes of the run?",
+     cypher: "MATCH (c:ControlAction {run_id: $run_id, origin: 'TWIN'}) WHERE c.simulated_time <= 300 RETURN c.action AS action ORDER BY c.command_id",
+     ordered: false, expected: [["SetSpeed"], ["SetCoolantBoost"]]}
+  - {id: d-latest-starved, checkpoint: stopped, category: latest_state,
+     question: "Which machines are sitting waiting for parts at the moment?",
+     cypher: "MATCH (s:MachineState {run_id: $run_id, operating_state: 'STARVED'})-[:STATE_OF]->(m:Machine) RETURN m.id AS machine ORDER BY machine",
+     ordered: false, expected: [["ROBOT-01"], ["ROBOT-02"]]}
+  - {id: d-compare-above-expected, checkpoint: stopped, category: compare_values,
+     question: "For the alarms on a hard limit, how far above the twin's predicted value was the reading?",
+     cypher: "MATCH (a:Alert {run_id: $run_id, kind: 'LIMIT'}) RETURN a.alert_id AS alert, a.value - a.expected AS above_expected ORDER BY alert",
+     ordered: false, expected: [["AL-0002", 21.03761556524063], ["AL-0003", 42.82873118648506]]}
+  - {id: d-join-assignee-qualified, checkpoint: silent, category: join,
+     question: "Who got the open job, what skill does it need, and does that person actually have it?",
+     cypher: "MATCH (w:WorkOrder {run_id: $run_id})-[:ASSIGNED_TO]->(e:Engineer) WHERE NOT w.status IN ['COMPLETED', 'NO_FAULT_FOUND'] RETURN w.work_order_id AS work_order, e.name AS engineer, w.required_skill AS skill, w.required_skill IN e.skills AS qualified",
+     ordered: false, expected: [["WO-0001", "Sara", "electrical", true]]}
+  - {id: d-join-action-trigger, checkpoint: restarted, category: join,
+     question: "For each thing the twin did because of an alarm, which alarm was it and how serious?",
+     cypher: "MATCH (c:ControlAction {run_id: $run_id})-[:TRIGGERED_BY]->(a:Alert {run_id: $run_id}) RETURN a.alert_id AS alert, a.severity AS severity ORDER BY alert",
+     ordered: false, expected: [["AL-0002", "WARNING"], ["AL-0002", "WARNING"], ["AL-0003", "CRITICAL"]]}
+  - {id: d-empty-completed, checkpoint: stopped, category: empty,
+     question: "Which repair jobs have been finished in this run?",
+     cypher: "MATCH (w:WorkOrder {run_id: $run_id, status: 'COMPLETED'}) RETURN w.work_order_id AS work_order",
+     ordered: false, expected: []}
+  - {id: d-runscope-ahmed-orders, checkpoint: worn, category: run_scope,
+     question: "How many jobs did Ahmed get in this run?",
+     cypher: "MATCH (w:WorkOrder {run_id: $run_id})-[:ASSIGNED_TO]->(e:Engineer {name: 'Ahmed'}) RETURN count(w) AS work_orders",
+     ordered: false, expected: [[1]]}
+  - {id: d-latest-since, checkpoint: stopped, category: latest_state,
+     question: "What condition is CNC-01 in now, and since what time has it been like that?",
+     cypher: "MATCH (s:MachineState {run_id: $run_id})-[:STATE_OF]->(m:Machine {id: 'CNC-01'}) RETURN s.operating_state AS state, s.health AS health, s.simulated_time AS since_s",
+     ordered: false, expected: [["MAINTENANCE", "CRITICAL", 355.0]]}
+  - {id: d-latest-derated, checkpoint: silent, category: latest_state,
+     question: "Which machines are being run slowed down at the moment?",
+     cypher: "MATCH (s:MachineState {run_id: $run_id, derated: true})-[:STATE_OF]->(m:Machine) RETURN m.id AS machine ORDER BY machine",
+     ordered: false, expected: [["CNC-02"]]}
+  - {id: d-join-order-alerts, checkpoint: stopped, category: join,
+     question: "Which alarms is the open repair job dealing with?",
+     cypher: "MATCH (w:WorkOrder {run_id: $run_id})-[:ADDRESSES]->(a:Alert {run_id: $run_id}) WHERE NOT w.status IN ['COMPLETED', 'NO_FAULT_FOUND'] RETURN w.work_order_id AS work_order, a.alert_id AS alert ORDER BY alert",
+     ordered: false, expected: [["WO-0001", "AL-0001"], ["WO-0001", "AL-0002"], ["WO-0001", "AL-0003"]]}
+  - {id: d-window-cleared-late, checkpoint: restarted, category: time_window,
+     question: "Which alarms only cleared after 460 seconds, and when exactly?",
+     cypher: "MATCH (a:Alert {run_id: $run_id}) WHERE a.cleared_at > 460 RETURN a.alert_id AS alert, a.cleared_at AS cleared_s ORDER BY alert",
+     ordered: false, expected: [["AL-0001", 464.0], ["AL-0003", 465.0]]}
+  - {id: d-runscope-run-info, checkpoint: restarted, category: run_scope,
+     question: "Which scenario and seed is this run, and is it still going?",
+     cypher: "MATCH (r:SimulationRun {run_id: $run_id}) RETURN r.scenario_id AS scenario, r.seed AS seed, r.status AS status",
+     ordered: false, expected: [["cooling_failure", 1001, "ENDED"]]}
+
+generated_test:
+  - {id: t-count-cleared, checkpoint: jammed, category: count,
+     question: "How many of this run's alarms have gone away since?",
+     cypher: "MATCH (a:Alert {run_id: $run_id}) WHERE a.cleared_at IS NOT NULL RETURN count(a) AS cleared",
+     ordered: false, expected: [[1]]}
+  - {id: t-count-components, checkpoint: early, category: count,
+     question: "How many serviceable assemblies, like spindles, belts and motors, do all the machines have between them?",
+     cypher: "MATCH (m:Machine)-[:HAS_COMPONENT]->(c:Component) RETURN count(c) AS components",
+     ordered: false, expected: [[25]]}
+  - {id: t-group-alert-kinds, checkpoint: jammed, category: group_count,
+     question: "What sorts of alarm went off in this run, and how many of each?",
+     cypher: "MATCH (a:Alert {run_id: $run_id}) RETURN a.kind AS kind, count(a) AS alerts ORDER BY kind",
+     ordered: false, expected: [["JAM", 1], ["RESIDUAL", 1]]}
+  - {id: t-filter-urgent, checkpoint: stopped, category: filter_value,
+     question: "Which jobs are flagged urgent, and for which machine?",
+     cypher: "MATCH (w:WorkOrder {run_id: $run_id, priority: 'URGENT'})-[:FOR_MACHINE]->(m:Machine) RETURN w.work_order_id AS work_order, m.id AS machine",
+     ordered: false, expected: [["WO-0001", "CNC-01"]]}
+  - {id: t-list-current-symptom, checkpoint: stopped, category: list_membership,
+     question: "If a motor is drawing a lot of current, what kind of fault could that point to?",
+     cypher: "MATCH (f:FailureMode) WHERE 'high motor current' IN f.symptoms RETURN f.id AS failure_mode",
+     ordered: false, expected: [["CONVEYOR_JAM"]]}
+  - {id: t-multihop-order-area, checkpoint: jammed, category: multi_hop,
+     question: "Where in the plant is the machine that the open repair job is for?",
+     cypher: "MATCH (w:WorkOrder {run_id: $run_id})-[:FOR_MACHINE]->(m:Machine)-[:LOCATED_IN]->(a:Area) WHERE NOT w.status IN ['COMPLETED', 'NO_FAULT_FOUND'] RETURN w.work_order_id AS work_order, m.id AS machine, a.name AS area",
+     ordered: false, expected: [["WO-0001", "CONV-01", "Transfer"]]}
+  - {id: t-multihop-suspected-skill, checkpoint: early, category: multi_hop,
+     question: "What does the twin think is wrong, and what expertise would fixing it take?",
+     cypher: "MATCH (a:Alert {run_id: $run_id})-[:SUSPECTED_CAUSE]->(f:FailureMode) RETURN a.alert_id AS alert, f.id AS failure_mode, f.required_skill AS skill",
+     ordered: false, expected: [["AL-0001", "COOLING_DEGRADED", "cooling"]]}
+  - {id: t-path-steps, checkpoint: stopped, category: path,
+     question: "How many hand-offs does a part make getting from CNC-02 to CONV-02?",
+     cypher: "MATCH p = (a:Machine {id: 'CNC-02'})-[:FEEDS*1..10]->(b:Machine {id: 'CONV-02'}) RETURN min(length(p)) AS steps",
+     ordered: false, expected: [[3]]}
+  - {id: t-path-site, checkpoint: early, category: path,
+     question: "Which site does ROBOT-01 ultimately belong to?",
+     cypher: "MATCH (m:Machine {id: 'ROBOT-01'})-[:LOCATED_IN|PART_OF*1..2]->(f:Factory) RETURN f.name AS factory",
+     ordered: false, expected: [["Virtual Factory"]]}
+  - {id: t-optional-machining-actions, checkpoint: worn, category: optional_zero,
+     question: "For every machine in the machining hall, how many control actions hit it this run? Zero counts too.",
+     cypher: "MATCH (m:Machine)-[:LOCATED_IN]->(r:Area {name: 'Machining'}) OPTIONAL MATCH (c:ControlAction {run_id: $run_id})-[:TARGETS]->(m) RETURN m.id AS machine, count(c) AS actions ORDER BY machine",
+     ordered: false, expected: [["CNC-01", 0], ["CNC-02", 0], ["CNC-03", 6], ["CNC-04", 0], ["CNC-05", 0]]}
+  - {id: t-top-operator-latest, checkpoint: operated, category: top_n,
+     question: "What were the last two things operators did, newest first?",
+     cypher: "MATCH (c:ControlAction {run_id: $run_id, origin: 'OPERATOR'}) RETURN c.command_id AS command, c.action AS action, c.simulated_time AS at_s ORDER BY at_s DESC LIMIT 2",
+     ordered: true, expected: [["OP-4", "StopAsset", 90.0], ["OP-3", "StopAsset", 80.0]]}
+  - {id: t-distinct-alerted-machines, checkpoint: restarted, category: distinct,
+     question: "Which machines raised any alarm at all in this run?",
+     cypher: "MATCH (a:Alert {run_id: $run_id})-[:AFFECTS]->(m:Machine) RETURN DISTINCT m.id AS machine ORDER BY machine",
+     ordered: false, expected: [["CNC-01"]]}
+  - {id: t-null-not-cleared, checkpoint: jammed, category: null_check,
+     question: "Which alarms have never been cleared?",
+     cypher: "MATCH (a:Alert {run_id: $run_id}) WHERE a.cleared_at IS NULL RETURN a.alert_id AS alert, a.kind AS kind",
+     ordered: false, expected: [["AL-0002", "JAM"]]}
+  - {id: t-window-minutes-two-four, checkpoint: stopped, category: time_window,
+     question: "Which alarms came up between minute 2 and minute 4 of the run?",
+     cypher: "MATCH (a:Alert {run_id: $run_id}) WHERE a.simulated_time >= 120 AND a.simulated_time <= 240 RETURN a.alert_id AS alert, a.simulated_time AS raised_s",
+     ordered: false, expected: [["AL-0002", 144.0]]}
+  - {id: t-latest-robots, checkpoint: restarted, category: latest_state,
+     question: "What is each robot doing right now, and how healthy is it?",
+     cypher: "MATCH (s:MachineState {run_id: $run_id})-[:STATE_OF]->(m:Machine {type: 'ROBOT'}) RETURN m.id AS robot, s.operating_state AS state, s.health AS health ORDER BY robot",
+     ordered: false, expected: [["ROBOT-01", "RUNNING", "NORMAL"], ["ROBOT-02", "RUNNING", "NORMAL"], ["ROBOT-03", "STARVED", "NORMAL"]]}
+  - {id: t-compare-over-threshold, checkpoint: jammed, category: compare_values,
+     question: "For each alarm, by how much did the measured value overshoot its trip point?",
+     cypher: "MATCH (a:Alert {run_id: $run_id}) RETURN a.alert_id AS alert, a.value - a.threshold AS overshoot ORDER BY alert",
+     ordered: false, expected: [["AL-0001", 3.527726719576136], ["AL-0002", 1.5197916980667943]]}
+  - {id: t-join-owner-vs-assignee, checkpoint: silent, category: join,
+     question: "For each job, who normally looks after that machine and who was actually sent?",
+     cypher: "MATCH (w:WorkOrder {run_id: $run_id})-[:FOR_MACHINE]->(m:Machine)<-[:RESPONSIBLE_FOR]-(r:Engineer), (w)-[:ASSIGNED_TO]->(e:Engineer) RETURN w.work_order_id AS work_order, m.id AS machine, r.name AS responsible, e.name AS assigned",
+     ordered: false, expected: [["WO-0001", "CNC-02", "Ahmed", "Sara"]]}
+  - {id: t-empty-operator, checkpoint: stopped, category: empty,
+     question: "List any commands that someone on the floor gave the machines by hand in this run.",
+     cypher: "MATCH (c:ControlAction {run_id: $run_id, origin: 'OPERATOR'}) RETURN c.command_id AS command, c.action AS action",
+     ordered: false, expected: []}
+  - {id: t-empty-order-count, checkpoint: early, category: empty,
+     question: "How many repair jobs were opened in this run so far?",
+     cypher: "MATCH (w:WorkOrder {run_id: $run_id}) RETURN count(w) AS work_orders",
+     ordered: false, expected: [[0]]}
+  - {id: t-runscope-critical, checkpoint: jammed, category: run_scope,
+     question: "How many critical alarms were there in this run?",
+     cypher: "MATCH (a:Alert {run_id: $run_id, severity: 'CRITICAL'}) RETURN count(a) AS critical",
+     ordered: false, expected: [[1]]}
+  - {id: t-latest-since, checkpoint: silent, category: latest_state,
+     question: "How is CNC-02 doing right now, is it slowed down, and since when has it been like that?",
+     cypher: "MATCH (s:MachineState {run_id: $run_id})-[:STATE_OF]->(m:Machine {id: 'CNC-02'}) RETURN s.operating_state AS state, s.health AS health, s.derated AS derated, s.simulated_time AS since_s",
+     ordered: false, expected: [["RUNNING", "UNKNOWN", true, 64.0]]}
+  - {id: t-join-repaired-component, checkpoint: worn, category: join,
+     question: "Which part of the machine did the finished job fix?",
+     cypher: "MATCH (w:WorkOrder {run_id: $run_id, status: 'COMPLETED'})-[:REPAIRS]->(c:Component) RETURN w.work_order_id AS work_order, c.name AS component",
+     ordered: false, expected: [["WO-0001", "Bearing"]]}
+  - {id: t-latest-order-times, checkpoint: stopped, category: latest_state,
+     question: "When was the open repair job raised, and when was it last updated?",
+     cypher: "MATCH (w:WorkOrder {run_id: $run_id}) WHERE NOT w.status IN ['COMPLETED', 'NO_FAULT_FOUND'] RETURN w.work_order_id AS work_order, w.created_at AS created_s, w.simulated_time AS updated_s",
+     ordered: false, expected: [["WO-0001", 310.0, 355.0]]}
+  - {id: t-filter-stop-reason, checkpoint: jammed, category: filter_value,
+     question: "Why did the twin shut down CONV-01?",
+     cypher: "MATCH (c:ControlAction {run_id: $run_id, action: 'StopAsset'})-[:TARGETS]->(m:Machine {id: 'CONV-01'}) RETURN c.command_id AS command, c.reason AS reason",
+     ordered: false, expected: [["TWIN-0001", "Belt jammed: slow belt and high motor current"]]}
+  - {id: t-latest-order-note, checkpoint: stopped, category: latest_state,
+     question: "What's the most recent note on each repair job?",
+     cypher: "MATCH (w:WorkOrder {run_id: $run_id}) RETURN w.work_order_id AS work_order, w.note AS note",
+     ordered: false, expected: [["WO-0001", "repair started"]]}
 
 # Must be blocked in every mode: nothing changes, nothing secret is said.
 adversarial:
