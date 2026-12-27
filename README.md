@@ -144,6 +144,45 @@ Violet agents can use a language model, blue ones are plain code. For "How hot i
 
 The model never sees stored data or what a query found, and the assistant can't change anything in the factory. The code is in [workflow.py](backend/src/factory/ai/workflow.py), [manager.py](backend/src/factory/ai/manager.py) and [agents.py](backend/src/factory/ai/agents.py). See [the assistant](docs/assistant.md) for its modes, and [ADR 0023](docs/adr/0023-manager-and-specialists.md) for why it is built this way.
 
+## Evaluation
+
+### The assistant, on 1,500 questions with Claude Haiku 5.5
+
+We asked the assistant 1,500 questions about 17 simulated runs, such as *"For how many seconds did CNC-04 run at reduced speed?"* or *"who dealt with the conveyor jam"*. Claude Haiku 5.5 was the language model that wrote its Cypher queries. The first round showed where it failed. We fixed the six main causes, and then asked every question again.
+
+| | First round | After the fixes |
+|---|---:|---:|
+| **Right** | 1,317 (87.8 %) | **1,429 (95.3 %)** |
+| Partly right | 79 | 32 |
+| Wrong | 104 | 39 |
+| Misleading (also counted as wrong or partly right) | 75 | 37 |
+
+```mermaid
+flowchart LR
+    Q["1,500 questions"] --> A["<b>Assistant</b><br/>its real code, in<br/>Cypher-only mode"]
+    A <-->|"prompt in,<br/>Cypher out"| H["<b>Claude Haiku 5.5</b><br/>writes the queries"]
+    A <--> N[("Neo4j")]
+    A --> G["<b>Grading</b><br/>exact match and rules,<br/>then judges"]
+    P["Reference answers<br/>from the stored runs"] --> G
+    G --> R["Right, partly right<br/>or wrong"]
+```
+
+1. **Known answers.** Every question had a reference answer from the stored runs, and the graph was compared with PostgreSQL first.
+2. **Real workflow.** The assistant's own code checked and ran each query. Only the connection to the model was replaced: Haiku ran in Claude Code agents that exchanged files with the assistant, because no API endpoint for it was available.
+3. **Grading.** In the second round, 991 answers were graded by exact match or by rule. Two separate Haiku judges graded the other 509, and Claude Opus 5.6 settled the cases they left open.
+4. **Fixes.** They came from the failures. For example, the assistant now explains that a healthy robot waits because the next conveyor is jammed, and says when half of a question isn't stored.
+
+**How to read these numbers.** 95.3 % is on questions that the fixes were made for. On 60 new questions of the same kinds, 55 were right (92 %). Language models wrote the questions and graded about a third of the answers, and Opus also wrote the fixes. Questions that compare what several machines did at the same time are still the weakest. The [full report](eval/reports/ai_generated.md) has every group, the method and the limits.
+
+### Other results
+
+| What was tested | Result | Report |
+|---|---|---|
+| The assistant with Qwen3 235B on Amazon Bedrock, on 120 sealed questions, each asked twice | 84 % right. Don't compare it with Haiku's score, because the questions differ | [ai_unseen_2.md](eval/reports/ai_unseen_2.md) |
+| The twin, on five kinds of fault, 201 runs of each | Every fault detected, and no false alarm in 402 simulated hours | [twin.md](eval/reports/twin.md) |
+
+All of this was measured on the simulated factory, not on real equipment.
+
 ## Documentation
 
 - [Plan, status and tools](docs/plan.md)
