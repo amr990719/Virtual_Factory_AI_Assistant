@@ -48,6 +48,18 @@ OPERATED: dict[int, StopAsset | StartAsset | FaultInjection] = {
 }
 
 
+async def clear_graph(driver: AsyncDriver) -> None:
+    """Clear the isolated test graph in batches, including runs with many telemetry edges."""
+    for query in (
+        "MATCH ()-[r]->() WITH r LIMIT 5000 DELETE r RETURN count(*) AS deleted",
+        "MATCH (n) WITH n LIMIT 5000 DELETE n RETURN count(*) AS deleted",
+    ):
+        while True:
+            records, _, _ = await driver.execute_query(query, database_="neo4j")
+            if records[0]["deleted"] == 0:
+                break
+
+
 async def play(config: FactoryConfig, engine: AsyncEngine, name: str) -> str:
     """Stores one run of the checkpoint's scenario, ended there."""
     scenario, steps = CHECKPOINTS[name]

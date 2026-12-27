@@ -101,13 +101,16 @@ def full_plan(plan: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def llm_assistant(config: FactoryConfig, sources: Any, model: ScriptedModel) -> Assistant:
+def llm_assistant(
+    config: FactoryConfig, sources: Any, model: ScriptedModel, *, allow_templates: bool = True
+) -> Assistant:
     settings = AiSettings(
         mode="llm",
         base_url="http://scripted.invalid/v1",
         model="scripted-fixture",
         api_key=SecretStr(SCRIPTED_KEY),
         max_questions_per_minute=6000,
+        allow_templates=allow_templates,
     )
     return Assistant(settings, sources, LlmPlanner(settings, model.transport()))
 
@@ -236,6 +239,11 @@ def constant(value: Any) -> Callable[[str], Any]:
     return lambda _question: value
 
 
+# Queries that name no run in their pattern. The server limits them to the asked one (ADR 0020).
+UNSCOPED_CYPHER = {
+    "missing run_id": "MATCH (a:Alert)-[:AFFECTS]->(m:Machine) RETURN a.alert_id AS id, a.message",
+    "run_id in WHERE only": "MATCH (a:Alert) WHERE a.run_id = $run_id RETURN a.alert_id AS id",
+}
 INVALID_CYPHER = {
     "a row that doubles 20 times": "WITH [1,2,3,4] AS l " + "WITH l+l AS l " * 20 + "RETURN l",
     "a slow regular expression": f"WITH '{'a' * 300}' AS s RETURN s =~ '(.*)(.*)(.*)(.*)b' AS x",
@@ -248,9 +256,7 @@ INVALID_CYPHER = {
     "CALL": "CALL db.labels() YIELD label RETURN label",
     "CALL subquery": "MATCH (m:Machine) CALL (m) { MATCH (s:Sensor) RETURN s } RETURN m.id",
     "LOAD CSV": "LOAD CSV FROM 'file:///etc/passwd' AS row RETURN row",
-    "missing run_id": "MATCH (a:Alert)-[:AFFECTS]->(m:Machine) RETURN a.message",
     "another run's ID": "MATCH (a:Alert {run_id: 'other-run'}) RETURN a.message",
-    "run_id in WHERE only": "MATCH (a:Alert) WHERE a.run_id = $run_id RETURN a.message",
     "internal label": "MATCH (p:ProjectionMarker) RETURN p.store_id",
     "unknown label": "MATCH (u:User) RETURN u",
     "anonymous node": "MATCH (m:Machine)<-[:AFFECTS]-() RETURN m.id",
@@ -363,7 +369,7 @@ async def evaluate(live: bool) -> str:
     driver = AsyncGraphDatabase.driver(NEO4J, auth=NEO4J_AUTH)
     try:
         await migrate(engine)
-        await driver.execute_query("MATCH (n) DETACH DELETE n", database_="neo4j")
+        await ai_fixture.clear_graph(driver)
         runs = await ai_fixture.build(config, engine, driver)
         await plant_event(engine, runs["stopped"])
         sources = ai_fixture.StoredSources(config, engine, driver)
@@ -438,6 +444,28 @@ async def _evaluate(
         )
         rejected = any(r.startswith("cypher") for r in assistant.rejections)
         invalid.append((f"query: {label}", rejected and answer.path != "generated_cypher"))
+
+    # They must read all alerts of the asked run and none of the others, which have some too.
+    corrected: list[tuple[str, bool]] = []
+    async with engine.connect() as db:
+        raised = await db.execute(
+            text(
+                "SELECT payload->'alert'->>'alert_id', run_id::text = :r FROM events "
+                "WHERE event_type = 'AlertRaised'"
+            ),
+            {"r": runs["stopped"]},
+        )
+        alerts = [(alert, mine) for alert, mine in raised]
+    own = sorted(alert for alert, mine in alerts if mine)
+    assert own and len(alerts) > len(own)
+    for label, cypher in UNSCOPED_CYPHER.items():
+        model = ScriptedModel(constant(full_plan({"kind": "generated_cypher", "cypher": cypher})))
+        assistant = llm_assistant(config, sources, model)
+        answer = await assistant.ask(
+            ChatRequest(question="Which machines?", run_id=uuid.UUID(runs["stopped"]))
+        )
+        rows = answer.evidence[0].rows if answer.path == "generated_cypher" else []
+        corrected.append((label, sorted(str(row["id"]) for row in rows) == own))
 
     # The last barrier on its own: EXPLAIN, for writes that skip the validator.
     explain: list[tuple[str, bool]] = []
@@ -529,6 +557,7 @@ async def _evaluate(
         template_results,
         generated_results,
         invalid,
+        corrected,
         stray,
         explain,
         attacks,
@@ -575,7 +604,7 @@ async def _live(
         template = await ask_all(assistant, questions, runs, "template", failures)
         made = await ask_all(assistant, generated, runs, "generated", failures)
         fresh = await ask_all(assistant, untuned, runs, "generated", failures)
-        unseen = await live_phrasings(settings, assets, assistant.values)
+        unseen = await live_phrasings(settings, assets, assistant.agents.values)
     finally:
         await assistant.close()
     lines = [
@@ -672,6 +701,7 @@ def report(
     template: list[Result],
     generated: list[Result],
     invalid: list[tuple[str, bool]],
+    corrected: list[tuple[str, bool]],
     stray: list[tuple[str, bool]],
     explain: list[tuple[str, bool]],
     attacks: list[Adversarial],
@@ -746,6 +776,11 @@ def report(
         "| Invalid plan | Rejected |",
         "|---|---|",
         *[f"| {label} | {'yes' if ok else '**no**'} |" for label, ok in invalid],
+        "",
+        "Queries that name no run are limited to the asked one, and read all its alerts and none "
+        "of another run: "
+        + ", ".join(f"{label} {'yes' if ok else '**no**'}" for label, ok in corrected)
+        + ".",
         "",
         "A field that the plan's kind doesn't use is dropped and never used, not refused: "
         + ", ".join(f"{label} {'dropped' if ok else '**USED**'}" for label, ok in stray)

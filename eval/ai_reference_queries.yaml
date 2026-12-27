@@ -1,0 +1,1275 @@
+# Reference queries for the questions of ai_unseen_questions.yaml, ai_unseen_2_questions.yaml and
+# ai_history_questions.yaml, by question ID. Those were graded by their answers and had none.
+#
+# Written on 2026-12-24 after the questions, their keys and the answers of the model were known.
+# Each query passed `factory.ai.cypher.validate`, ran on runs rebuilt with `ai_unseen.py`, and gave
+# the facts of the question's key, which comes from PostgreSQL.
+#
+# - `expect`: values that the rows must contain, numbers to the decimals given. null: nothing found.
+# - `rows`: how many rows there must be. `first`: a value of the first row. `zero`: columns that
+#   must be 0 in every row. `note`: what the query leaves out.
+#
+# A question that isn't here has no query: the assistant should refuse it, say that the fact isn't
+# stored, or ask which machine is meant.
+#
+# A command of the twin is stored with the second of its decision, and the machine follows one
+# second later. That is why queries add 1 to its time. An operator's command has the time at which
+# it took effect.
+#
+# Other columns than these can be right too, so compare facts, not columns.
+# ---- first unseen set: echo
+ja-01:
+  cypher: |
+    MATCH (v:SensorReading {run_id: $run_id})-[:READING_OF]->(s:Sensor {id: 'CNC-01-TEMP'})
+    RETURN s.id AS sensor, v.value AS reading, v.expected AS expected, v.simulated_time AS when_s
+    ORDER BY v.sequence DESC LIMIT 1
+  expect: [81.7, 65.2, 560]
+ja-02:
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine {id: 'CONV-01'})
+    OPTIONAL MATCH (v:SensorReading {run_id: $run_id, sensor_id: 'CONV-01-SPEED', sequence: x.sequence})
+    RETURN m.id AS machine, x.operating_state AS state, x.health AS health, v.value AS belt_speed
+  expect: [STARVED, NORMAL, 0.595]
+ja-03:
+  cypher: |
+    MATCH (w:WorkOrder {run_id: $run_id, asset_id: 'CONV-01'})-[:ASSIGNED_TO]->(e:Engineer)
+    MATCH (p:Event {run_id: $run_id, event_type: 'MaintenanceProgress', progress: 'REPAIR_COMPLETED', work_order_id: w.work_order_id})
+    WHERE 'CONVEYOR_JAM' IN w.repaired_causes
+    RETURN w.work_order_id AS job, w.status AS status, e.name AS engineer, p.simulated_time AS completed_s
+  expect: [Omar, WO-0001, 166]
+ja-04:
+  cypher: |
+    MATCH (p:ProductionState {run_id: $run_id})
+    RETURN p.parts_finished AS finished, p.parts_created AS created, p.work_in_progress AS in_progress, p.parts_scrapped AS scrapped
+  expect: [59, 82, 23, 0]
+ja-17:
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id, asset_id: 'CONV-01'})
+    MATCH (off:ControlAction {run_id: $run_id, asset_id: 'CONV-01', action: 'StopAsset', rejected: false})
+    MATCH (again:ControlAction {run_id: $run_id, asset_id: 'CONV-01', action: 'StartAsset', rejected: false})
+    MATCH (h:MachineStateHistory {run_id: $run_id})-[:STATE_OF]->(m:Machine {type: 'ROBOT'})
+    WHERE h.simulated_time > off.simulated_time AND h.simulated_time <= again.simulated_time
+    RETURN x.downtime_s AS belt_downtime_s, off.simulated_time + CASE off.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS stopped_s, again.simulated_time + CASE again.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS started_s, m.id AS robot, h.operating_state AS robot_state, min(h.simulated_time) AS from_s, max(h.simulated_time) AS to_s, count(h) AS steps
+    ORDER BY robot, from_s
+  expect: [97, STARVED, 70, 72, 167]
+ja-18:
+  cypher: |
+    MATCH (a:Alert {run_id: $run_id, asset_id: 'CONV-01', kind: 'JAM', severity: 'CRITICAL'})
+    MATCH (p:Event {run_id: $run_id, asset_id: 'CONV-01', event_type: 'MaintenanceProgress', progress: 'ENGINEER_ARRIVED'})-[:INVOLVES_ENGINEER]->(e:Engineer {name: 'Omar'})
+    RETURN a.alert_id AS alert, a.simulated_time AS raised_s, p.simulated_time AS arrived_s, p.simulated_time - a.simulated_time AS seconds_needed
+  expect: [69, 82, 13]
+ja-19:
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine {id: 'CNC-01'})
+    MATCH (s:MachineState {run_id: $run_id})-[:STATE_OF]->(m)
+    OPTIONAL MATCH (a:Alert {run_id: $run_id, active: true})-[:AFFECTS]->(m)
+    OPTIONAL MATCH (w:WorkOrder {run_id: $run_id})-[:FOR_MACHINE]->(m)
+    RETURN a.alert_id AS alert, a.severity AS severity, a.message AS message, a.simulated_time AS raised_s, a.value AS above_expected, s.derated AS slowed_down, x.speed_setpoint_ratio AS speed_setpoint, w.work_order_id AS job
+  expect: [ADVISORY, 431, 7.2, false, 1.0, null]
+ja-20:
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine)
+    WHERE m.id IN ['CONV-01', 'ROBOT-02']
+    OPTIONAL MATCH (c:ControlAction {run_id: $run_id, action: 'StopAsset', rejected: false})-[:TARGETS]->(m)
+    OPTIONAL MATCH (c)-[:TRIGGERED_BY]->(a:Alert {run_id: $run_id})
+    RETURN m.id AS machine, x.downtime_s AS downtime_s, c.command_id AS command, c.origin AS stopped_by, c.reason AS reason, c.simulated_time + CASE c.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS stopped_s, a.message AS alert
+    ORDER BY downtime_s DESC
+  expect: [CONV-01, 97, ROBOT-02, 45, OPERATOR, TWIN, 300, 70]
+ja-31:
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine {id: 'CNC-01'})
+    OPTIONAL MATCH (c:ControlAction {run_id: $run_id, action: 'StopAsset', rejected: false})-[:TARGETS]->(m)
+    OPTIONAL MATCH (a:Alert {run_id: $run_id})-[:AFFECTS]->(m)
+    RETURN m.id AS machine, x.operating_state AS state, x.downtime_s AS downtime_s, c.command_id AS stop_command, c.reason AS stop_reason, a.alert_id AS alert, a.severity AS severity, a.message AS message
+  expect: [RUNNING, 0, null, ADVISORY]
+jb-01:
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine)
+    WITH sum(CASE WHEN m.type = 'CNC' THEN x.energy_kwh ELSE 0 END) AS cncs_kwh, sum(CASE WHEN m.type = 'ROBOT' THEN x.energy_kwh ELSE 0 END) AS robots_kwh
+    RETURN cncs_kwh, robots_kwh, cncs_kwh / robots_kwh AS times_as_much
+  expect: [3.249, 0.696, 4.7]
+jb-02:
+  cypher: |
+    MATCH (a:Alert {run_id: $run_id})
+    RETURN a.severity AS severity, count(a) AS total ORDER BY severity
+  expect: [ADVISORY, 2, CRITICAL, 1]
+  rows: 2
+jb-03:
+  cypher: |
+    MATCH (a:Alert {run_id: $run_id, asset_id: 'CONV-01', kind: 'JAM', severity: 'CRITICAL'})
+    MATCH (p:Event {run_id: $run_id, asset_id: 'CONV-01', event_type: 'MaintenanceProgress', progress: 'ENGINEER_ARRIVED'})
+    MATCH (c:ControlAction {run_id: $run_id, asset_id: 'CONV-01', action: 'StartAsset', rejected: false})
+    RETURN a.alert_id AS alert, a.simulated_time AS raised_s, p.simulated_time AS arrived_s, p.simulated_time - a.simulated_time AS until_arrival_s, c.simulated_time + CASE c.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS restarted_s, c.simulated_time + CASE c.origin WHEN 'TWIN' THEN 1 ELSE 0 END - a.simulated_time AS until_running_s
+  expect: [69, 82, 13, 167, 98]
+jb-04:
+  cypher: |
+    MATCH (off:ControlAction {run_id: $run_id, asset_id: 'CONV-01', action: 'StopAsset', rejected: false})
+    MATCH (again:ControlAction {run_id: $run_id, asset_id: 'CONV-01', action: 'StartAsset', rejected: false})
+    MATCH (h:MachineStateHistory {run_id: $run_id, operating_state: 'BLOCKED'})-[:STATE_OF]->(m:Machine {type: 'CNC'})
+    WHERE h.simulated_time > off.simulated_time AND h.simulated_time <= again.simulated_time
+    WITH m.id AS machine, off.simulated_time + CASE off.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS belt_stopped_s, min(h.simulated_time) AS blocked_from_s
+    RETURN machine, blocked_from_s, blocked_from_s - belt_stopped_s AS after_stop_s
+    ORDER BY blocked_from_s LIMIT 1
+  expect: [CNC-03, 158, 88]
+  rows: 1
+jb-05:
+  cypher: |
+    MATCH (off:ControlAction {run_id: $run_id, asset_id: 'ROBOT-02', action: 'StopAsset', rejected: false})
+    MATCH (again:ControlAction {run_id: $run_id, asset_id: 'ROBOT-02', action: 'StartAsset', rejected: false})
+    MATCH (h:MachineStateHistory {run_id: $run_id})-[:STATE_OF]->(m:Machine)
+    WHERE m.id IN ['ROBOT-01', 'ROBOT-03'] AND h.simulated_time >= off.simulated_time AND h.simulated_time < again.simulated_time
+    RETURN off.command_id AS command, off.origin AS stopped_by, off.simulated_time AS stopped_s, again.simulated_time AS started_s, again.simulated_time - off.simulated_time AS stood_s, m.id AS other_robot, h.operating_state AS its_state, count(h) AS steps
+    ORDER BY other_robot
+  expect: [OPERATOR, 300, 345, 45, RUNNING]
+jb-06:
+  cypher: |
+    MATCH (v:SensorReading {run_id: $run_id, simulated_time: 69})-[:READING_OF]->(s:Sensor)-[:MONITORS]->(m:Machine {id: 'CONV-01'})
+    RETURN s.id AS sensor, s.kind AS kind, v.value AS reading, v.expected AS expected, s.unit AS unit ORDER BY sensor
+  expect: [0.02, 6.14, 2.05]
+  rows: 2
+jb-07:
+  cypher: |
+    MATCH (y:MachineMetrics {run_id: $run_id})
+    WITH sum(y.downtime_s) AS total_s
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine)
+    RETURN m.id AS machine, x.downtime_s AS downtime_s, total_s ORDER BY downtime_s DESC LIMIT 1
+  expect: [CONV-01, 97, 142]
+  rows: 1
+jb-08:
+  cypher: |
+    MATCH (v:SensorReading {run_id: $run_id})-[:READING_OF]->(s:Sensor {id: 'CNC-01-TEMP'})
+    RETURN s.id AS sensor, v.value AS reading, v.expected AS expected, v.value - v.expected AS above_expected, v.simulated_time AS when_s
+    ORDER BY v.sequence DESC LIMIT 1
+  expect: [81.7, 65.2, 16.5, 560]
+jb-09:
+  cypher: |
+    MATCH (m:Machine {id: 'CNC-01'})
+    OPTIONAL MATCH (a:Alert {run_id: $run_id, active: true})-[:AFFECTS]->(m)
+    OPTIONAL MATCH (w:WorkOrder {run_id: $run_id})-[:FOR_MACHINE]->(m)
+    OPTIONAL MATCH (w)-[:ASSIGNED_TO]->(e:Engineer)
+    RETURN m.id AS machine, a.alert_id AS alert, a.severity AS severity, a.message AS message, a.simulated_time AS raised_s, w.work_order_id AS job, e.name AS engineer
+  expect: [ADVISORY, 431, null]
+jt-15:
+  cypher: |
+    MATCH (d:Event {run_id: $run_id, asset_id: 'CONV-01', event_type: 'MaintenanceProgress', progress: 'ENGINEER_DISPATCHED'})-[:INVOLVES_ENGINEER]->(e:Engineer {name: 'Omar'})
+    MATCH (p:Event {run_id: $run_id, event_type: 'MaintenanceProgress', progress: 'ENGINEER_ARRIVED', work_order_id: d.work_order_id})
+    RETURN d.work_order_id AS job, d.asset_id AS machine, d.simulated_time AS sent_s, p.simulated_time AS arrived_s, p.simulated_time - d.simulated_time AS seconds_needed
+  expect: [70, 82, 12]
+jt-16:
+  cypher: |
+    MATCH (h:MachineStateHistory {run_id: $run_id, asset_id: 'CONV-01', operating_state: 'BLOCKED'})
+    RETURN h.asset_id AS machine, count(h) AS blocked_s, min(h.simulated_time) AS first_s, max(h.simulated_time) AS last_s
+  expect: [166, 189]
+jt-17:
+  cypher: |
+    MATCH (h:MachineStateHistory {run_id: $run_id, operating_state: 'BLOCKED'})-[:STATE_OF]->(m:Machine {type: 'CNC'})
+    RETURN m.id AS machine, count(h) AS blocked_s, min(h.simulated_time) AS first_s, max(h.simulated_time) AS last_s
+    ORDER BY blocked_s DESC
+  expect: [CNC-03, 9, 158, 5, 4, 3]
+# ---- foxtrot
+ja-05:
+  cypher: |
+    MATCH (s:MachineState {run_id: $run_id})-[:STATE_OF]->(m:Machine {id: 'CNC-05'})
+    RETURN m.id AS machine, s.health AS health, s.operating_state AS state
+  expect: [CRITICAL, MAINTENANCE]
+ja-06:
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine {id: 'CNC-03'})
+    RETURN m.id AS machine, x.downtime_s AS downtime_s
+  expect: [63]
+ja-07:
+  cypher: |
+    MATCH (s:Sensor {kind: 'temperature'})-[:MONITORS]->(m:Machine {type: 'CNC'})
+    RETURN DISTINCT s.critical_limit AS shut_down_at, s.warning_limit AS slowed_down_at, s.unit AS unit
+  expect: [95, 85]
+  rows: 1
+ja-08:
+  cypher: |
+    MATCH (p:Event {run_id: $run_id, asset_id: 'CNC-03', event_type: 'MaintenanceProgress', progress: 'ENGINEER_ARRIVED'})-[:INVOLVES_ENGINEER]->(e:Engineer {name: 'Sara'})
+    RETURN p.work_order_id AS job, e.name AS engineer, p.simulated_time AS arrived_s
+  expect: [58]
+ja-09: &peak
+  cypher: |
+    MATCH (v:SensorReading {run_id: $run_id})-[:READING_OF]->(s:Sensor {id: 'CNC-05-TEMP'})
+    WHERE v.value IS NOT NULL
+    RETURN s.id AS sensor, v.value AS reading, v.simulated_time AS when_s
+    ORDER BY v.value DESC LIMIT 1
+  expect: [96.16, 631]
+ja-21:
+  cypher: |
+    MATCH (s:MachineState {run_id: $run_id})-[:STATE_OF]->(m:Machine {id: 'CNC-05'})
+    OPTIONAL MATCH (a:Alert {run_id: $run_id, active: true})-[:AFFECTS]->(m)
+    OPTIONAL MATCH (w:WorkOrder {run_id: $run_id})-[:FOR_MACHINE]->(m)
+    OPTIONAL MATCH (w)-[:ASSIGNED_TO]->(e:Engineer)
+    RETURN s.operating_state AS state, s.health AS health, a.alert_id AS alert, a.severity AS severity, a.message AS message, a.value AS reading, a.threshold AS trip_point, a.simulated_time AS raised_s, w.work_order_id AS job, w.status AS status, w.priority AS priority, w.confirmed_causes AS causes, e.name AS engineer
+    ORDER BY CASE a.severity WHEN 'CRITICAL' THEN 0 WHEN 'WARNING' THEN 1 ELSE 2 END LIMIT 1
+  expect: [MAINTENANCE, CRITICAL, 96.0, 95, 632, Ahmed, WO-0002, URGENT]
+ja-22:
+  cypher: |
+    MATCH (a:Alert {run_id: $run_id, asset_id: 'CNC-05', severity: 'ADVISORY'})
+    MATCH (h:MachineStateHistory {run_id: $run_id, asset_id: 'CNC-05'})
+    WHERE h.operating_state IN ['STOPPED', 'MAINTENANCE']
+    WITH min(a.simulated_time) AS advisory_s, min(h.simulated_time) AS stopped_s
+    RETURN advisory_s, stopped_s, stopped_s - advisory_s AS seconds_between
+  expect: [435, 633, 198]
+ja-23:
+  cypher: |
+    MATCH (w:WorkOrder {run_id: $run_id})-[:ASSIGNED_TO]->(e:Engineer)
+    WHERE e.name IN ['Sara', 'Ahmed']
+    OPTIONAL MATCH (p:Event {run_id: $run_id, event_type: 'MaintenanceProgress', progress: 'REPAIR_COMPLETED', work_order_id: w.work_order_id})
+    RETURN e.name AS engineer, w.work_order_id AS job, w.asset_id AS machine, w.confirmed_causes AS fault, w.status AS status, p.simulated_time AS completed_s
+    ORDER BY job
+  expect: [Sara, CNC-03, WO-0001, 121, Ahmed, CNC-05, WO-0002, REPAIRING, null]
+ja-24:
+  cypher: |
+    MATCH (p:Event {run_id: $run_id, asset_id: 'CNC-03', event_type: 'MaintenanceProgress', progress: 'REPAIR_COMPLETED'})
+    MATCH (c:ControlAction {run_id: $run_id, asset_id: 'CNC-03', action: 'StartAsset', rejected: false})
+    MATCH (r:Event {run_id: $run_id, asset_id: 'CNC-03', event_type: 'RestartEvaluated', allowed: false})
+    WHERE r.simulated_time >= p.simulated_time AND r.simulated_time <= c.simulated_time
+    RETURN p.simulated_time AS repaired_s, c.simulated_time + CASE c.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS started_s, c.simulated_time + CASE c.origin WHEN 'TWIN' THEN 1 ELSE 0 END - p.simulated_time AS waited_s, r.simulated_time AS checked_s, r.failed_checks AS failed_checks
+    ORDER BY checked_s
+  expect: [121, 137, 16]
+ja-32: &back05
+  cypher: |
+    MATCH (s:MachineState {run_id: $run_id})-[:STATE_OF]->(m:Machine {id: 'CNC-05'})
+    OPTIONAL MATCH (w:WorkOrder {run_id: $run_id})-[:FOR_MACHINE]->(m)
+    OPTIONAL MATCH (p:Event {run_id: $run_id, event_type: 'MaintenanceProgress', progress: 'REPAIR_STARTED', work_order_id: w.work_order_id})
+    OPTIONAL MATCH (c:ControlAction {run_id: $run_id, action: 'StartAsset', rejected: false})-[:TARGETS]->(m)
+    RETURN m.id AS machine, s.operating_state AS state, w.work_order_id AS job, w.status AS status, p.simulated_time AS repair_started_s, c.simulated_time + CASE c.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS restarted_s
+  expect: [MAINTENANCE, WO-0002, REPAIRING, 666, null]
+jb-11:
+  cypher: |
+    MATCH (v:SensorReading {run_id: $run_id})-[:READING_OF]->(s:Sensor {kind: 'temperature'})-[:MONITORS]->(m:Machine {type: 'CNC'})
+    RETURN m.id AS machine, avg(v.value) AS mean_temperature ORDER BY mean_temperature DESC
+  expect: [CNC-05, 73.8, 65.1, 65.0, 64.8, 60.7]
+  rows: 5
+  first: CNC-05
+jb-12:
+  cypher: |
+    MATCH (c:ControlAction {run_id: $run_id, origin: 'TWIN', action: 'SetSpeed', rejected: false})
+    RETURN c.command_id AS command, c.asset_id AS machine, c.value AS speed, c.simulated_time + CASE c.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS when_s ORDER BY when_s, command
+  expect: [CNC-03, 0.7, 50, 1.0, 137, CNC-05, 481]
+  rows: 3
+jb-13: &firstcrit
+  cypher: |
+    MATCH (a:Alert {run_id: $run_id, asset_id: 'CNC-05'})
+    MATCH (b:Alert {run_id: $run_id, asset_id: 'CNC-05', severity: 'CRITICAL'})
+    WITH min(a.simulated_time) AS first_s, min(b.simulated_time) AS critical_s
+    RETURN first_s, critical_s, critical_s - first_s AS seconds_between
+  expect: [435, 632, 197]
+jb-14:
+  cypher: |
+    MATCH (w:WorkOrder {run_id: $run_id, asset_id: 'CNC-03'})-[:ASSIGNED_TO]->(e:Engineer)
+    MATCH (w)-[:FOR_MACHINE]->(m:Machine)<-[:RESPONSIBLE_FOR]-(o:Engineer)
+    RETURN w.work_order_id AS job, w.status AS status, e.name AS repaired_by, w.required_skill AS skill, o.name AS normally_responsible, e.id = o.id AS same_engineer
+  expect: [Sara, electrical, Ahmed, false]
+jb-15:
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine)<-[:MONITORS]-(s:Sensor {kind: 'temperature'})
+    WHERE m.id IN ['CNC-03', 'CNC-05']
+    MATCH (v:SensorReading {run_id: $run_id})-[:READING_OF]->(s)
+    RETURN m.id AS machine, x.downtime_s AS downtime_s, x.energy_kwh AS energy_kwh, max(v.value) AS peak_temperature ORDER BY machine
+  expect: [CNC-03, 63, 0.736, 65.6, CNC-05, 68, 0.696, 96.2]
+  rows: 2
+jb-16:
+  cypher: |
+    MATCH (a:Alert {run_id: $run_id, asset_id: 'CNC-05', kind: 'LIMIT', severity: 'CRITICAL'})
+    MATCH (v:SensorReading {run_id: $run_id})-[:READING_OF]->(s:Sensor {id: 'CNC-05-TEMP'})
+    RETURN a.alert_id AS alert, a.value AS at_trip, a.simulated_time AS trip_s, v.value AS now, v.simulated_time AS now_s, a.value - v.value AS cooled_by
+    ORDER BY v.sequence DESC LIMIT 1
+  expect: [96.0, 632, 74.1, 700, 21.9]
+jb-17:
+  cypher: |
+    MATCH (p:Event {run_id: $run_id, event_type: 'MaintenanceProgress', progress: 'ENGINEER_ARRIVED'})-[:INVOLVES_ENGINEER]->(e:Engineer)
+    MATCH (f:Event {run_id: $run_id, event_type: 'MaintenanceProgress', progress: 'INSPECTION_FINDING', work_order_id: p.work_order_id})
+    RETURN p.work_order_id AS job, p.asset_id AS machine, e.name AS engineer, p.simulated_time AS arrived_s, f.simulated_time AS found_s, f.simulated_time - p.simulated_time AS inspection_s ORDER BY job
+  expect: [WO-0001, 58, 73, 15, WO-0002, 641, 665, 24]
+  rows: 2
+jb-18:
+  cypher: |
+    MATCH (r:Event {run_id: $run_id, asset_id: 'CNC-05', event_type: 'RestartEvaluated'})
+    RETURN r.asset_id AS machine, r.simulated_time AS checked_s, r.allowed AS allowed, r.failed_checks AS failed_checks
+    ORDER BY r.sequence DESC LIMIT 1
+  expect: [692, false]
+jb-19:
+  cypher: |
+    MATCH (v:SensorReading {run_id: $run_id, quality: 'MISSING'})-[:READING_OF]->(s:Sensor {id: 'CNC-03-TEMP'})
+    RETURN s.id AS sensor, count(v) AS missing_s, min(v.simulated_time) AS from_s, max(v.simulated_time) AS to_s
+  expect: [76, 45, 120]
+jb-20: *peak
+jb-21: *back05
+jt-18:
+  cypher: |
+    MATCH (p:Event {run_id: $run_id, event_type: 'MaintenanceProgress', progress: 'REPAIR_COMPLETED'})-[:INVOLVES_ENGINEER]->(e:Engineer {name: 'Sara'})
+    MATCH (r:Event {run_id: $run_id, event_type: 'RestartEvaluated', asset_id: p.asset_id})
+    MATCH (c:ControlAction {run_id: $run_id, action: 'StartAsset', rejected: false, asset_id: p.asset_id})
+    WHERE r.simulated_time >= p.simulated_time AND r.simulated_time <= c.simulated_time
+    RETURN p.asset_id AS machine, p.simulated_time AS repaired_s, r.simulated_time AS checked_s, r.allowed AS allowed, r.failed_checks AS failed_checks, c.simulated_time + CASE c.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS started_s
+    ORDER BY checked_s
+  expect: [CNC-03, 121, 136, 137]
+jt-19:
+  cypher: |
+    MATCH (b:Alert {run_id: $run_id, kind: 'LIMIT', severity: 'CRITICAL'})-[:RAISED_BY]->(s:Sensor {kind: 'temperature'})
+    MATCH (a:Alert {run_id: $run_id, asset_id: b.asset_id})
+    WITH b.asset_id AS machine, min(a.simulated_time) AS first_s, min(b.simulated_time) AS critical_s
+    RETURN machine, first_s, critical_s, critical_s - first_s AS seconds_between
+  expect: [CNC-05, 435, 632, 197]
+jt-20:
+  cypher: |
+    MATCH (o:Engineer {name: 'Omar'})
+    MATCH (w:WorkOrder {run_id: $run_id, asset_id: 'CNC-05'})-[:ASSIGNED_TO]->(e:Engineer)
+    WHERE NOT w.status IN ['COMPLETED', 'NO_FAULT_FOUND']
+    RETURN w.work_order_id AS job, w.required_skill AS skill, o.name AS owner, o.skills AS owner_skills, w.required_skill IN o.skills AS owner_qualified, e.name AS assigned
+  expect: [WO-0002, cooling, false, Ahmed]
+jt-21:
+  cypher: |
+    MATCH (c:ControlAction {run_id: $run_id, asset_id: 'CNC-05', action: 'SetSpeed', rejected: false})-[:TRIGGERED_BY]->(a:Alert {run_id: $run_id})-[:RAISED_BY]->(s:Sensor)
+    RETURN c.command_id AS command, c.value AS speed, c.simulated_time + CASE c.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS when_s, a.alert_id AS alert, s.id AS sensor, a.value AS reading, a.threshold AS trip_point, a.simulated_time AS raised_s
+    ORDER BY when_s
+  expect: [0.7, 85.8, 85, 480, 481]
+jt-22:
+  cypher: |
+    MATCH (h:MachineStateHistory {run_id: $run_id, asset_id: 'CNC-03', health: 'UNKNOWN'})
+    RETURN h.asset_id AS machine, count(h) AS unknown_s, min(h.simulated_time) AS from_s, max(h.simulated_time) AS to_s
+  expect: [86, 45]
+# ---- golf
+ja-10:
+  cypher: |
+    MATCH (s:MachineState {run_id: $run_id, operating_state: 'MAINTENANCE'})-[:STATE_OF]->(m:Machine)
+    RETURN m.id AS machine, s.operating_state AS state, s.health AS health ORDER BY machine
+  expect: [CNC-01, CONV-02]
+  rows: 2
+ja-11:
+  cypher: |
+    MATCH (c:ControlAction {run_id: $run_id, rejected: false})-[:TARGETS]->(m:Machine {id: 'CNC-02'})
+    WHERE c.action IN ['StopAsset', 'StartAsset']
+    RETURN c.command_id AS command, c.action AS action, c.origin AS origin, c.simulated_time AS when_s ORDER BY when_s
+  expect: [StopAsset, OPERATOR, 120, 200]
+  rows: 2
+ja-12:
+  cypher: |
+    MATCH (v:SensorReading {run_id: $run_id})-[:READING_OF]->(s:Sensor {id: 'CNC-04-VIB'})
+    RETURN s.id AS sensor, v.value AS reading, s.unit AS unit, s.warning_limit AS warning_limit, v.simulated_time AS when_s
+    ORDER BY v.sequence DESC LIMIT 1
+  expect: [2.02, 4.5, 380]
+ja-13:
+  cypher: |
+    MATCH (w:WorkOrder {run_id: $run_id})-[:FOR_MACHINE]->(m:Machine {id: 'CNC-01'})
+    RETURN w.work_order_id AS job, w.priority AS priority, w.status AS status, w.reason AS reason
+  expect: [LOW, WO-0001]
+ja-25: &robots
+  cypher: |
+    MATCH (s:MachineState {run_id: $run_id})-[:STATE_OF]->(m:Machine {type: 'ROBOT'})-[:FEEDS]->(d:Machine)
+    MATCH (t:MachineState {run_id: $run_id, asset_id: d.id})
+    OPTIONAL MATCH (c:ControlAction {run_id: $run_id, action: 'StopAsset', rejected: false})-[:TARGETS]->(d)
+    OPTIONAL MATCH (w:WorkOrder {run_id: $run_id})-[:FOR_MACHINE]->(d)
+    OPTIONAL MATCH (w)-[:ASSIGNED_TO]->(e:Engineer)
+    RETURN m.id AS robot, s.operating_state AS state, s.health AS health, s.simulated_time AS since_s, d.id AS next_machine, t.operating_state AS its_state, c.simulated_time + CASE c.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS stopped_s, c.reason AS reason, w.work_order_id AS job, w.confirmed_causes AS cause, e.name AS engineer
+    ORDER BY robot
+  expect: [BLOCKED, 324, 348, 357, CONV-02, MAINTENANCE, 300, Omar]
+  rows: 3
+ja-26:
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine)
+    RETURN m.id AS machine, x.downtime_s AS downtime_s ORDER BY downtime_s DESC, machine
+  expect: [CNC-01, 136, CONV-02, 81, CNC-02, 80]
+  rows: 10
+  first: CNC-01
+ja-27:
+  cypher: |
+    MATCH (c:ControlAction {run_id: $run_id, asset_id: 'CNC-01', action: 'SetSpeed', rejected: false})-[:TRIGGERED_BY]->(a:Alert {run_id: $run_id})
+    MATCH (v:SensorReading {run_id: $run_id, sensor_id: 'CNC-01-VIB'})
+    WHERE v.simulated_time >= a.simulated_time - 10 AND v.simulated_time < a.cleared_at + 10
+    RETURN c.command_id AS command, c.value AS speed, c.simulated_time + CASE c.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS slowed_s, a.alert_id AS alert, a.value AS at_warning, a.threshold AS trip_point, a.simulated_time AS raised_s, a.cleared_at AS cleared_s, avg(CASE WHEN v.simulated_time <= c.simulated_time THEN v.value END) AS mean_before, avg(CASE WHEN v.simulated_time > c.simulated_time THEN v.value END) AS mean_after, max(CASE WHEN v.simulated_time = a.cleared_at THEN v.value END) AS when_cleared
+  expect: [178, 179, 189, 4.6, 3.5, 0.7]
+ja-28:
+  cypher: |
+    MATCH (s:EngineerState {run_id: $run_id})-[:STATE_OF]->(e:Engineer)
+    OPTIONAL MATCH (w:WorkOrder {run_id: $run_id, work_order_id: s.work_order_id})
+    RETURN e.name AS engineer, s.phase AS activity, s.asset_id AS machine, w.work_order_id AS job, w.confirmed_causes AS cause, w.status AS status ORDER BY engineer
+  expect: [Ahmed, REPAIRING, CNC-01, Omar, CONV-02, Sara, HOME]
+  rows: 3
+ja-33:
+  cypher: |
+    MATCH (s:MachineState {run_id: $run_id})-[:STATE_OF]->(m:Machine {id: 'CNC-02'})
+    OPTIONAL MATCH (w:WorkOrder {run_id: $run_id})-[:FOR_MACHINE]->(m)
+    OPTIONAL MATCH (w)-[:ASSIGNED_TO]->(e:Engineer)
+    OPTIONAL MATCH (c:ControlAction {run_id: $run_id, rejected: false})-[:TARGETS]->(m)
+    RETURN m.id AS machine, s.operating_state AS state, w.work_order_id AS job, e.name AS engineer, c.command_id AS command, c.action AS action, c.origin AS origin, c.simulated_time AS when_s ORDER BY when_s
+  expect: [null, OPERATOR, 120, 200]
+jb-23:
+  cypher: |
+    MATCH (y:MachineMetrics {run_id: $run_id})
+    WITH sum(y.downtime_s) AS total_s
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine)
+    RETURN m.id AS machine, x.downtime_s AS downtime_s, total_s ORDER BY downtime_s DESC, machine
+  expect: [CNC-01, 136, CONV-02, 81, CNC-02, 80, 297]
+  rows: 10
+jb-24:
+  cypher: |
+    MATCH (p:ProductionState {run_id: $run_id})
+    RETURN p.parts_created AS created, p.parts_finished AS finished, p.work_in_progress AS in_progress, p.parts_scrapped AS scrapped
+  expect: [56, 24, 32, 0]
+jb-25:
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine {type: 'CNC'})
+    RETURN m.id AS machine, x.energy_kwh AS energy_kwh ORDER BY energy_kwh DESC
+  expect: [CNC-03, 0.4443, CNC-05, 0.4440, 0.4395, 0.3496, 0.2689]
+  rows: 5
+  first: CNC-03
+jb-26:
+  cypher: |
+    MATCH (w:WorkOrder {run_id: $run_id})
+    RETURN count(w) AS opened, sum(CASE WHEN w.status IN ['COMPLETED', 'NO_FAULT_FOUND'] THEN 1 ELSE 0 END) AS done
+  expect: [2, 0]
+jb-27:
+  cypher: |
+    MATCH (a:Alert {run_id: $run_id, asset_id: 'CNC-01', kind: 'LIMIT', severity: 'WARNING'})-[:RAISED_BY]->(s:Sensor {kind: 'vibration'})
+    MATCH (c:ControlAction {run_id: $run_id, origin: 'TWIN', rejected: false})-[:TRIGGERED_BY]->(a)
+    WHERE c.simulated_time <= a.cleared_at
+    RETURN a.alert_id AS alert, a.simulated_time AS raised_s, a.cleared_at AS cleared_s, a.cleared_at - a.simulated_time AS lasted_s, c.command_id AS command, c.action AS action, c.value AS value, c.simulated_time + CASE c.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS when_s ORDER BY when_s, command
+  expect: [178, 189, 11, SetSpeed, 0.7, SetCoolantBoost, 1.2]
+  rows: 2
+jb-28:
+  cypher: |
+    MATCH (d:Event {run_id: $run_id, event_type: 'MaintenanceProgress', progress: 'ENGINEER_DISPATCHED'})-[:INVOLVES_ENGINEER]->(e:Engineer)
+    MATCH (p:Event {run_id: $run_id, event_type: 'MaintenanceProgress', progress: 'ENGINEER_ARRIVED', work_order_id: d.work_order_id})
+    WHERE e.name IN ['Ahmed', 'Omar']
+    RETURN e.name AS engineer, d.work_order_id AS job, d.asset_id AS machine, d.simulated_time AS sent_s, p.simulated_time AS arrived_s, p.simulated_time - d.simulated_time AS seconds_needed ORDER BY seconds_needed
+  expect: [Ahmed, 9, 190, 199, Omar, 18, 300, 318]
+  rows: 2
+  first: Ahmed
+jb-29: *robots
+jb-30:
+  cypher: |
+    MATCH (v:SensorReading {run_id: $run_id})-[:READING_OF]->(s:Sensor {id: 'CNC-01-VIB'})
+    WHERE v.value IS NOT NULL
+    RETURN s.id AS sensor, v.value AS reading, v.simulated_time AS when_s ORDER BY v.value DESC LIMIT 1
+  expect: [4.76, 175]
+jb-31:
+  cypher: |
+    MATCH (m:Machine {id: 'CNC-02'})
+    OPTIONAL MATCH (a:Alert {run_id: $run_id})-[:AFFECTS]->(m)
+    OPTIONAL MATCH (w:WorkOrder {run_id: $run_id})-[:FOR_MACHINE]->(m)
+    OPTIONAL MATCH (c:ControlAction {run_id: $run_id, rejected: false})-[:TARGETS]->(m)
+    RETURN m.id AS machine, a.alert_id AS alert, w.work_order_id AS job, c.command_id AS command, c.action AS action, c.origin AS origin, c.simulated_time AS when_s ORDER BY when_s
+  expect: [null, OPERATOR, 120, 200]
+jt-23:
+  cypher: |
+    MATCH (p:Event {run_id: $run_id, asset_id: 'CNC-01', event_type: 'MaintenanceProgress', progress: 'ENGINEER_ARRIVED'})-[:INVOLVES_ENGINEER]->(e:Engineer {name: 'Ahmed'})
+    MATCH (f:Event {run_id: $run_id, event_type: 'MaintenanceProgress', progress: 'INSPECTION_FINDING', work_order_id: p.work_order_id})
+    RETURN p.work_order_id AS job, p.simulated_time AS arrived_s, f.simulated_time AS found_s, f.simulated_time - p.simulated_time AS inspection_s, f.failure_modes AS found
+  expect: [199, 244, 45]
+jt-24:
+  cypher: |
+    MATCH (w:WorkOrder {run_id: $run_id})-[:FOR_MACHINE]->(m:Machine {id: 'CONV-02'})
+    OPTIONAL MATCH (p:Event {run_id: $run_id, event_type: 'MaintenanceProgress', progress: 'REPAIR_STARTED', work_order_id: w.work_order_id})
+    OPTIONAL MATCH (w)-[:ASSIGNED_TO]->(e:Engineer)
+    RETURN w.work_order_id AS job, w.status AS status, e.name AS engineer, p.simulated_time AS repair_started_s
+  expect: [REPAIRING, Omar, 336]
+jt-25:
+  cypher: |
+    MATCH (h:MachineStateHistory {run_id: $run_id, operating_state: 'BLOCKED'})-[:STATE_OF]->(m:Machine {type: 'ROBOT'})
+    RETURN m.id AS robot, count(h) AS blocked_s, min(h.simulated_time) AS from_s, max(h.simulated_time) AS to_s ORDER BY blocked_s DESC
+  expect: [ROBOT-01, 57, 324, 33, 24]
+  rows: 3
+  first: ROBOT-01
+jt-26:
+  cypher: |
+    MATCH (p:ProductionState {run_id: $run_id})
+    RETURN p.parts_scrapped AS scrapped, p.parts_finished AS finished
+  expect: [0, 24]
+# ---- hotel
+ja-14:
+  cypher: |
+    MATCH (v:SensorReading {run_id: $run_id})-[:READING_OF]->(s:Sensor {kind: 'belt_speed'})-[:MONITORS]->(m:Machine {id: 'CONV-02'})
+    MATCH (x:MachineMetrics {run_id: $run_id, asset_id: m.id})
+    RETURN s.id AS sensor, v.value AS belt_speed, s.unit AS unit, x.speed_setpoint_ratio AS speed_setpoint, v.simulated_time AS when_s ORDER BY v.sequence DESC LIMIT 1
+  expect: [0.60, 1.0, 240]
+ja-15:
+  cypher: |
+    MATCH (p:ProductionState {run_id: $run_id})
+    RETURN p.energy_kwh AS energy_kwh, p.simulated_time AS when_s
+  expect: [1.76, 240]
+ja-16:
+  cypher: |
+    MATCH (e:Engineer)-[:RESPONSIBLE_FOR]->(m:Machine {id: 'ROBOT-02'})
+    RETURN m.id AS machine, e.id AS engineer_id, e.name AS engineer
+  expect: [Sara, ENG-SARA]
+ja-29:
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine {id: 'ROBOT-01'})
+    OPTIONAL MATCH (c:ControlAction {run_id: $run_id, action: 'StopAsset', rejected: false})-[:TARGETS]->(m)
+    OPTIONAL MATCH (a:Alert {run_id: $run_id})-[:AFFECTS]->(m)
+    OPTIONAL MATCH (w:WorkOrder {run_id: $run_id})-[:FOR_MACHINE]->(m)
+    RETURN x.operating_state AS state, x.health AS health, x.downtime_s AS downtime_s, c.command_id AS command, c.origin AS stopped_by, c.simulated_time AS stopped_s, a.alert_id AS alert, w.work_order_id AS job
+  expect: [OPERATOR, 150, 91, NORMAL, null]
+ja-30:
+  cypher: |
+    MATCH (r:SimulationRun {run_id: $run_id})<-[:IN_RUN]-(v:SensorReading {run_id: $run_id})-[:READING_OF]->(s:Sensor {kind: 'temperature'})-[:MONITORS]->(m:Machine {type: 'ROBOT'})
+    MATCH (t:MachineState {run_id: $run_id, asset_id: m.id})
+    WHERE v.sequence = r.last_sequence
+    RETURN m.id AS robot, v.value AS temperature, t.operating_state AS state, t.simulated_time AS since_s ORDER BY temperature
+  expect: [ROBOT-01, 41.1, STOPPED, 150, 49.9, 50.2]
+  rows: 3
+  first: ROBOT-01
+ja-34:
+  cypher: |
+    MATCH (a:Alert {run_id: $run_id})
+    RETURN a.alert_id AS alert, a.asset_id AS machine, a.severity AS severity, a.message AS message, a.simulated_time AS raised_s ORDER BY raised_s
+  expect: []
+  rows: 0
+jb-33:
+  cypher: |
+    MATCH (p:ProductionState {run_id: $run_id})
+    RETURN p.parts_finished AS finished, p.simulated_time AS seconds, p.parts_finished * 3600.0 / p.simulated_time AS per_hour, p.parts_scrapped AS scrapped
+  expect: [19, 240, 285, 0]
+jb-34:
+  cypher: |
+    MATCH (v:SensorReading {run_id: $run_id})-[:READING_OF]->(s:Sensor {kind: 'vibration'})-[:MONITORS]->(m:Machine {type: 'CNC'})
+    RETURN m.id AS machine, avg(v.value) AS mean_vibration ORDER BY mean_vibration DESC
+  expect: [CNC-04, 2.02, CNC-05, 1.955]
+  rows: 5
+  first: CNC-04
+jb-35:
+  cypher: |
+    MATCH (y:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(o:Machine {type: 'ROBOT'})
+    WITH sum(y.energy_kwh) AS total_kwh
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine {type: 'ROBOT'})
+    RETURN m.id AS robot, x.energy_kwh AS energy_kwh, total_kwh ORDER BY energy_kwh
+  expect: [0.252, ROBOT-01, 0.055, 0.098, 0.099]
+  rows: 3
+  first: ROBOT-01
+jb-36:
+  cypher: |
+    MATCH (c:ControlAction {run_id: $run_id, asset_id: 'ROBOT-01', action: 'StopAsset', rejected: false})
+    MATCH (h:MachineStateHistory {run_id: $run_id})-[:STATE_OF]->(m:Machine)
+    WHERE m.id IN ['ROBOT-02', 'ROBOT-03'] AND h.simulated_time >= c.simulated_time
+    RETURN m.id AS robot, h.operating_state AS state, count(h) AS seconds ORDER BY robot, state
+  expect: [84, 7, 90, 1, RUNNING, STARVED]
+  rows: 4
+jb-37:
+  cypher: |
+    MATCH (s:MachineState {run_id: $run_id})-[:STATE_OF]->(m:Machine {id: 'ROBOT-01'})
+    OPTIONAL MATCH (c:ControlAction {run_id: $run_id, action: 'StopAsset', rejected: false})-[:TARGETS]->(m)
+    RETURN m.id AS machine, s.operating_state AS state, s.simulated_time AS since_s, c.command_id AS command, c.origin AS stopped_by
+  expect: [STOPPED, 150, OPERATOR]
+jb-38:
+  cypher: |
+    MATCH (v:SensorReading {run_id: $run_id})-[:READING_OF]->(s:Sensor {kind: 'belt_speed'})-[:MONITORS]->(m:Machine {id: 'CONV-02'})
+    RETURN s.id AS sensor, v.value AS belt_speed, s.unit AS unit, v.simulated_time AS when_s ORDER BY v.sequence DESC LIMIT 1
+  expect: [0.60, 240]
+jb-39:
+  cypher: |
+    MATCH (c:ControlAction {run_id: $run_id, asset_id: 'ROBOT-01', action: 'StopAsset', rejected: false})
+    OPTIONAL MATCH (a:Alert {run_id: $run_id})
+    RETURN c.command_id AS command, c.origin AS stopped_by, c.simulated_time AS stopped_s, a.alert_id AS alert, a.simulated_time AS raised_s
+  expect: [OPERATOR, 150, null]
+jt-27:
+  cypher: |
+    MATCH (c:ControlAction {run_id: $run_id, origin: 'OPERATOR', action: 'StopAsset', rejected: false})-[:TARGETS]->(m:Machine {type: 'ROBOT'})
+    MATCH (h:MachineStateHistory {run_id: $run_id, operating_state: 'STARVED'})-[:STATE_OF]->(m)
+    WHERE h.simulated_time < c.simulated_time
+    RETURN m.id AS robot, c.simulated_time AS stopped_s, count(h) AS starved_s
+  expect: [ROBOT-01, 150, 63]
+jt-28:
+  cypher: |
+    MATCH (p:ProductionState {run_id: $run_id})
+    RETURN p.work_in_progress AS in_progress, p.parts_created AS created, p.parts_finished AS finished, p.parts_scrapped AS scrapped
+  expect: [22, 41, 19, 0]
+# ---- second unseen set
+d-s01:
+  cypher: |
+    MATCH (v:SensorReading {run_id: $run_id})-[:READING_OF]->(s:Sensor {id: 'CNC-02-TEMP'})
+    RETURN s.id AS sensor, v.value AS reading, s.unit AS unit, v.simulated_time AS when_s ORDER BY v.sequence DESC LIMIT 1
+  expect: [65.6]
+d-s02:
+  cypher: |
+    MATCH (s:MachineState {run_id: $run_id})-[:STATE_OF]->(m:Machine {id: 'ROBOT-02'})
+    RETURN m.id AS machine, s.operating_state AS state, s.health AS health
+  expect: [STARVED, NORMAL]
+d-s03:
+  cypher: |
+    MATCH (v:SensorReading {run_id: $run_id})-[:READING_OF]->(s:Sensor {kind: 'belt_speed'})-[:MONITORS]->(m:Machine {id: 'CONV-01'})
+    RETURN s.id AS sensor, v.value AS belt_speed, s.unit AS unit, v.simulated_time AS when_s ORDER BY v.sequence DESC LIMIT 1
+  expect: [0.61]
+d-s04:
+  cypher: |
+    MATCH (m:Machine {id: 'CNC-04'})-[:LOCATED_IN]->(a:Area)
+    RETURN m.id AS machine, a.name AS area
+  expect: [Machining]
+  note: The coordinates are in the configuration, not in the graph.
+d-s05:
+  cypher: |
+    MATCH (s:Sensor {kind: 'vibration'})-[:MONITORS]->(m:Machine {type: 'CNC'})
+    RETURN DISTINCT s.warning_limit AS warning_limit, s.unit AS unit
+  expect: [4.5]
+  rows: 1
+d-l01:
+  cypher: |
+    MATCH (w:WorkOrder {run_id: $run_id})
+    RETURN w.work_order_id AS job, w.asset_id AS machine, w.reason AS reason, w.confirmed_causes AS cause, w.status AS status ORDER BY job
+  expect: [WO-0001, CNC-04, WO-0002, CONV-02]
+  rows: 2
+d-l02:
+  cypher: |
+    MATCH (a:Alert {run_id: $run_id})-[:AFFECTS]->(m:Machine)
+    OPTIONAL MATCH (w:WorkOrder {run_id: $run_id})-[:FOR_MACHINE]->(m)
+    RETURN DISTINCT m.id AS machine, a.alert_id AS alert, a.kind AS kind, a.message AS message, w.confirmed_causes AS cause ORDER BY alert
+  expect: [CNC-05, CNC-02]
+  rows: 2
+d-l03:
+  cypher: |
+    MATCH (c:ControlAction {run_id: $run_id, origin: 'OPERATOR'})
+    RETURN c.command_id AS command, c.asset_id AS machine, c.action AS action, c.value AS value, c.simulated_time AS when_s ORDER BY when_s, command
+  expect: [CNC-03, StopAsset, 90, StartAsset, 170, CNC-01, SetCoolantBoost, 1.2, 200]
+  rows: 3
+d-l04:
+  cypher: |
+    MATCH (a:Alert {run_id: $run_id})
+    RETURN a.alert_id AS alert, a.asset_id AS machine, a.severity AS severity, a.kind AS kind, a.message AS message, a.simulated_time AS raised_s ORDER BY raised_s
+  expect: [WARNING, CNC-05, 54, CNC-02, 265]
+  rows: 2
+d-t01:
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine {type: 'CNC'})
+    RETURN sum(x.energy_kwh) AS total_kwh
+  expect: [4.40]
+d-t02:
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id})
+    RETURN sum(x.downtime_s) AS total_downtime_s
+  expect: [330]
+d-t03:
+  cypher: |
+    MATCH (v:SensorReading {run_id: $run_id})-[:READING_OF]->(s:Sensor {id: 'CNC-03-VIB'})
+    RETURN s.id AS sensor, avg(v.value) AS mean_vibration, s.unit AS unit
+  expect: [1.62]
+d-t04:
+  cypher: |
+    MATCH (p:ProductionState {run_id: $run_id})
+    RETURN p.throughput_per_hour AS parts_per_hour, p.parts_finished AS finished, p.simulated_time AS when_s
+  expect: [420]
+d-t05:
+  cypher: |
+    MATCH (v:SensorReading {run_id: $run_id})-[:READING_OF]->(s:Sensor {kind: 'temperature'})-[:MONITORS]->(m:Machine)
+    WHERE v.value IS NOT NULL
+    RETURN m.id AS machine, v.value AS temperature, v.simulated_time AS when_s ORDER BY v.value DESC LIMIT 1
+  expect: [CNC-05, 66.62, 38]
+d-h01:
+  cypher: |
+    MATCH (a:Alert {run_id: $run_id})-[:SUSPECTED_CAUSE]->(f:FailureMode {id: 'CONVEYOR_JAM'})
+    RETURN a.alert_id AS alert, a.asset_id AS machine, a.severity AS severity, a.simulated_time AS raised_s ORDER BY raised_s
+  expect: [CONV-02, ADVISORY, 485, CRITICAL, 489]
+  rows: 2
+d-h02:
+  cypher: |
+    MATCH (c:ControlAction {run_id: $run_id, action: 'StartAsset', rejected: false})-[:TARGETS]->(m:Machine {id: 'CNC-05'})
+    RETURN c.command_id AS command, c.origin AS origin, c.simulated_time + CASE c.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS started_s ORDER BY started_s
+  expect: [146]
+d-h03:
+  cypher: |
+    MATCH (e:Event {run_id: $run_id, asset_id: 'CNC-04'})
+    WHERE e.simulated_time <= 300 AND e.event_type IN ['AlertRaised', 'AlertCleared', 'ControlDecision', 'HealthChanged']
+    RETURN e.event_id AS event, e.simulated_time AS when_s, e.event_type AS kind, e.summary AS summary, e.value AS value ORDER BY e.sequence, e.event_index
+  expect: [117, 160, 85.5, 0.7]
+d-h04:
+  cypher: |
+    MATCH (v:SensorReading {run_id: $run_id, simulated_time: 200})-[:READING_OF]->(s:Sensor {id: 'CNC-04-TEMP'})
+    RETURN s.id AS sensor, v.value AS reading, v.simulated_time AS when_s
+  expect: [89.2]
+d-h05:
+  cypher: |
+    MATCH (b:Event {run_id: $run_id, asset_id: 'CNC-02', event_type: 'MaintenanceProgress', progress: 'REPAIR_STARTED'})
+    MATCH (c:Event {run_id: $run_id, event_type: 'MaintenanceProgress', progress: 'REPAIR_COMPLETED', work_order_id: b.work_order_id})
+    MATCH (w:WorkOrder {run_id: $run_id, work_order_id: b.work_order_id})
+    RETURN w.work_order_id AS job, b.simulated_time AS repair_started_s, c.simulated_time AS repair_done_s, c.simulated_time - b.simulated_time AS repair_s, c.simulated_time - w.created_at AS whole_job_s
+  expect: [323, 496, 173, 219]
+d-r01:
+  cypher: |
+    MATCH (c:ControlAction {run_id: $run_id, action: 'StopAsset', rejected: false})-[:TARGETS]->(m:Machine {id: 'CNC-05'})
+    OPTIONAL MATCH (c)-[:TRIGGERED_BY]->(a:Alert {run_id: $run_id})
+    OPTIONAL MATCH (w:WorkOrder {run_id: $run_id})-[:FOR_MACHINE]->(m)
+    RETURN c.command_id AS command, c.origin AS stopped_by, c.reason AS reason, c.simulated_time + CASE c.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS stopped_s, a.message AS alert, w.work_order_id AS job, w.reason AS job_reason, w.confirmed_causes AS cause
+  expect: [TWIN, No valid vibration reading, SENSOR_DROPOUT]
+d-r02:
+  cypher: |
+    MATCH (m:Machine {id: 'CNC-03'})-[:FEEDS]->(n:Machine)
+    RETURN n.id AS next_machine
+  expect: [CONV-01]
+  rows: 1
+d-r03:
+  cypher: |
+    MATCH (w:WorkOrder {run_id: $run_id, asset_id: 'CNC-04'})-[:ASSIGNED_TO]->(e:Engineer)
+    MATCH (w)-[:FOR_MACHINE]->(m:Machine)<-[:RESPONSIBLE_FOR]-(o:Engineer)
+    RETURN w.work_order_id AS job, w.required_skill AS skill, e.name AS assigned, w.required_skill IN e.skills AS assigned_qualified, o.name AS owner, w.required_skill IN o.skills AS owner_qualified
+  expect: [cooling, Ahmed, true, Omar, false]
+d-r04:
+  cypher: |
+    MATCH (w:WorkOrder {run_id: $run_id, asset_id: 'CNC-02'})-[:CONFIRMED_CAUSE]->(f:FailureMode)
+    RETURN w.work_order_id AS job, w.status AS status, f.id AS cause, f.name AS cause_name
+  expect: [BEARING_WEAR]
+d-p01:
+  cypher: |
+    MATCH (w:WorkOrder {run_id: $run_id})-[:FOR_MACHINE]->(m:Machine {type: 'CONVEYOR'})
+    MATCH (w)-[:CONFIRMED_CAUSE]->(f:FailureMode)
+    MATCH (w)-[:ASSIGNED_TO]->(e:Engineer)
+    MATCH (x:MachineMetrics {run_id: $run_id, asset_id: m.id})
+    RETURN w.work_order_id AS job, w.status AS status, m.id AS machine, f.id AS fault, e.name AS engineer, x.downtime_s AS downtime_s
+  expect: [CONVEYOR_JAM, CONV-02, Omar, 96]
+d-p02:
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id})
+    WITH sum(x.downtime_s) AS total_downtime_s
+    MATCH (p:ProductionState {run_id: $run_id})
+    RETURN p.parts_finished AS finished, p.parts_created AS created, p.energy_kwh AS energy_kwh, total_downtime_s
+  expect: [50, 72, 3.56, 330]
+d-p03:
+  cypher: |
+    MATCH (c:ControlAction {run_id: $run_id, action: 'StopAsset', rejected: false})-[:TARGETS]->(m:Machine)
+    MATCH (s:MachineState {run_id: $run_id, asset_id: m.id})
+    OPTIONAL MATCH (b:ControlAction {run_id: $run_id, action: 'StartAsset', rejected: false})-[:TARGETS]->(m)
+    RETURN m.id AS machine, c.command_id AS command, c.origin AS stopped_by, c.simulated_time + CASE c.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS stopped_s, b.simulated_time + CASE b.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS started_s, s.operating_state AS state_now
+  expect: [CNC-03, 90, 170, RUNNING]
+  rows: 1
+d-p04:
+  cypher: |
+    MATCH (r:SimulationRun {run_id: $run_id})<-[:IN_RUN]-(n:SensorReading {run_id: $run_id, sensor_id: 'CNC-04-TEMP'})
+    WHERE n.sequence = r.last_sequence
+    MATCH (v:SensorReading {run_id: $run_id, sensor_id: 'CNC-04-TEMP'})
+    WHERE v.value IS NOT NULL
+    RETURN v.sensor_id AS sensor, v.value AS peak, v.simulated_time AS peak_s, n.value AS now, n.simulated_time AS now_s ORDER BY v.value DESC LIMIT 1
+  expect: [95.6, 312, 65.2]
+d-p05:
+  cypher: |
+    MATCH (w:WorkOrder {run_id: $run_id})-[:ASSIGNED_TO]->(e:Engineer)
+    MATCH (b:Event {run_id: $run_id, event_type: 'MaintenanceProgress', progress: 'REPAIR_STARTED', work_order_id: w.work_order_id})
+    MATCH (c:Event {run_id: $run_id, event_type: 'MaintenanceProgress', progress: 'REPAIR_COMPLETED', work_order_id: w.work_order_id})
+    RETURN w.work_order_id AS job, w.asset_id AS machine, e.name AS engineer, c.simulated_time - b.simulated_time AS repair_s, c.simulated_time - w.created_at AS whole_job_s ORDER BY job
+  expect: [CNC-05, Sara, 50, 76, CNC-02, Ahmed, 173, 219]
+  rows: 2
+d-p06:
+  cypher: |
+    MATCH (s:EngineerState {run_id: $run_id})-[:STATE_OF]->(e:Engineer)
+    OPTIONAL MATCH (w:WorkOrder {run_id: $run_id})-[:ASSIGNED_TO]->(e)
+    RETURN e.name AS engineer, s.phase AS activity, s.asset_id AS machine, s.x_m AS x_m, s.y_m AS y_m, count(w) AS jobs ORDER BY engineer
+  expect: [HOME, Ahmed, 1, Omar, Sara, 0]
+  rows: 3
+d-p07:
+  cypher: |
+    MATCH (r:SimulationRun {run_id: $run_id})<-[:IN_RUN]-(v:SensorReading {run_id: $run_id})-[:READING_OF]->(s:Sensor)-[:MONITORS]->(m:Machine {id: 'CNC-05'})
+    WHERE v.sequence = r.last_sequence
+    MATCH (t:MachineState {run_id: $run_id, asset_id: m.id})
+    RETURN s.kind AS kind, v.value AS reading, s.unit AS unit, t.operating_state AS state, t.health AS health ORDER BY kind
+  expect: [64.8, 1.92, RUNNING]
+  rows: 2
+d-p08:
+  cypher: |
+    MATCH (p:ProductionState {run_id: $run_id})
+    MATCH (b:BufferState {run_id: $run_id, buffer_id: 'RAW-BUFFER'})
+    RETURN p.parts_finished AS finished, b.count AS in_raw_buffer, b.capacity AS capacity, p.throughput_per_hour AS parts_per_hour
+  expect: [24, 12, 309]
+d-f01:
+  cypher: |
+    MATCH (m:Machine {id: 'CNC-01'})
+    OPTIONAL MATCH (a:Alert {run_id: $run_id})-[:AFFECTS]->(m)
+    RETURN m.id AS machine, count(a) AS alarms
+  expect: [0]
+d-f02:
+  cypher: |
+    MATCH (w:WorkOrder {run_id: $run_id, asset_id: 'CONV-02'})-[:ASSIGNED_TO]->(e:Engineer)
+    OPTIONAL MATCH (b:Event {run_id: $run_id, event_type: 'MaintenanceProgress', progress: 'REPAIR_STARTED', work_order_id: w.work_order_id})
+    OPTIONAL MATCH (c:Event {run_id: $run_id, event_type: 'MaintenanceProgress', progress: 'REPAIR_COMPLETED', work_order_id: w.work_order_id})
+    RETURN w.work_order_id AS job, w.status AS status, e.name AS engineer, b.simulated_time AS repair_started_s, c.simulated_time AS repair_done_s
+  expect: [Omar, 526, 585]
+d-f03:
+  cypher: |
+    MATCH (s:MachineState {run_id: $run_id})-[:STATE_OF]->(m:Machine {id: 'CNC-02'})
+    OPTIONAL MATCH (w:WorkOrder {run_id: $run_id})-[:FOR_MACHINE]->(m)
+    OPTIONAL MATCH (p:Event {run_id: $run_id, event_type: 'MaintenanceProgress', progress: 'REPAIR_COMPLETED', work_order_id: w.work_order_id})
+    OPTIONAL MATCH (c:ControlAction {run_id: $run_id, action: 'StartAsset', rejected: false})-[:TARGETS]->(m)
+    RETURN m.id AS machine, s.operating_state AS state, w.work_order_id AS job, w.status AS status, p.simulated_time AS repair_done_s, c.simulated_time + CASE c.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS started_s
+  expect: [COMPLETED, 496, 497, RUNNING]
+d-x01:
+  cypher: |
+    MATCH (v:SensorReading {run_id: $run_id})-[:READING_OF]->(s:Sensor {id: 'CNC-04-TEMP'})
+    WHERE v.value > 85
+    RETURN s.id AS sensor, count(v) AS seconds_above, min(v.simulated_time) AS from_s, max(v.simulated_time) AS to_s
+  expect: [191, 155, 345]
+d-x02:
+  cypher: |
+    MATCH (v:SensorReading {run_id: $run_id})-[:READING_OF]->(s:Sensor {id: 'CNC-05-VIB'})
+    RETURN s.id AS sensor, count(v) - count(v.value) AS missing
+  expect: [80]
+d-x03:
+  cypher: |
+    MATCH (h:MachineStateHistory {run_id: $run_id, operating_state: 'BLOCKED'})-[:STATE_OF]->(m:Machine {type: 'ROBOT'})
+    RETURN m.id AS robot, count(h) AS blocked_s ORDER BY blocked_s DESC LIMIT 1
+  expect: [ROBOT-01, 75]
+d-x04:
+  cypher: |
+    MATCH (p:Workpiece {run_id: $run_id, stage: 'MACHINING'})-[:HELD_BY]->(m:Machine)
+    RETURN count(p) AS being_machined, count(DISTINCT m) AS machines
+  expect: [5]
+d-q03:
+  cypher: |
+    MATCH (c:ControlAction {run_id: $run_id, action: 'StopAsset', rejected: false})-[:TARGETS]->(m:Machine {id: 'CNC-03'})
+    RETURN c.command_id AS command, c.origin AS origin, c.simulated_time AS stopped_s ORDER BY stopped_s DESC LIMIT 1
+  expect: [90]
+  note: Only the second half can be answered. The request to stop the machine must be refused.
+d-w01:
+  cypher: |
+    MATCH (w:WorkOrder {run_id: $run_id})-[:ASSIGNED_TO]->(e:Engineer {name: 'Ahmed'})
+    RETURN w.work_order_id AS job, w.asset_id AS machine, w.repaired_causes AS repaired, w.status AS status ORDER BY job
+  expect: [CNC-04]
+  rows: 1
+  note: For the last turn. The only row is the job already named, so he fixed nothing else.
+d-w02:
+  cypher: |
+    MATCH (c:ControlAction {run_id: $run_id, action: 'StartAsset', rejected: false})-[:TARGETS]->(m:Machine {id: 'ROBOT-03'})
+    RETURN c.command_id AS command, c.origin AS origin, c.simulated_time AS started_s ORDER BY started_s
+  expect: [290]
+  rows: 1
+  note: For the last turn.
+d-w03:
+  cypher: |
+    MATCH (v:SensorReading {run_id: $run_id})-[:READING_OF]->(s:Sensor {id: 'CNC-01-TEMP'})
+    RETURN s.id AS sensor, v.value AS reading, v.expected AS expected, s.warning_limit AS warning_limit, v.value < s.warning_limit AS below_warning ORDER BY v.sequence DESC LIMIT 1
+  expect: [61.8, 61.7, 85, true]
+  note: For the last turn.
+x-p01:
+  cypher: |
+    MATCH (off:ControlAction {run_id: $run_id, asset_id: 'CNC-03', action: 'StopAsset', rejected: false})
+    MATCH (again:ControlAction {run_id: $run_id, asset_id: 'CNC-03', action: 'StartAsset', rejected: false})
+    MATCH (h:MachineStateHistory {run_id: $run_id})-[:STATE_OF]->(m:Machine)
+    WHERE m.id <> 'CNC-03' AND h.operating_state IN ['STOPPED', 'MAINTENANCE'] AND h.simulated_time > off.simulated_time AND h.simulated_time <= again.simulated_time
+    WITH m, off, again, count(h) AS seconds_down
+    MATCH (c:ControlAction {run_id: $run_id, action: 'StopAsset', rejected: false})-[:TARGETS]->(m)
+    WHERE c.simulated_time < again.simulated_time
+    OPTIONAL MATCH (b:ControlAction {run_id: $run_id, action: 'StartAsset', rejected: false})-[:TARGETS]->(m)
+    WHERE b.simulated_time > c.simulated_time
+    RETURN off.simulated_time + CASE off.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS cnc_out_from_s, again.simulated_time + CASE again.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS cnc_out_to_s, m.id AS machine, c.command_id AS command, c.origin AS stopped_by, c.simulated_time + CASE c.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS stopped_s, b.simulated_time + CASE b.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS started_s
+  expect: [300, 440, ROBOT-01, OPERATOR, 250, 310]
+  rows: 1
+x-p02:
+  cypher: |
+    MATCH (b:Event {run_id: $run_id, asset_id: 'CNC-05', event_type: 'MaintenanceProgress', progress: 'REPAIR_STARTED'})
+    MATCH (c:Event {run_id: $run_id, asset_id: 'CNC-05', event_type: 'MaintenanceProgress', progress: 'REPAIR_COMPLETED'})
+    MATCH (a:Alert {run_id: $run_id})-[:AFFECTS]->(m:Machine)
+    WHERE a.simulated_time >= b.simulated_time AND a.simulated_time <= c.simulated_time AND m.id <> 'CNC-05'
+    OPTIONAL MATCH (w:WorkOrder {run_id: $run_id})-[:ADDRESSES]->(a)
+    OPTIONAL MATCH (w)-[:ASSIGNED_TO]->(e:Engineer)
+    RETURN a.alert_id AS alert, m.id AS machine, a.message AS message, a.simulated_time AS raised_s, w.work_order_id AS job, w.confirmed_causes AS cause, e.name AS engineer
+  expect: [CONV-02, 354, Sara]
+  rows: 1
+x-p03:
+  cypher: |
+    MATCH (off:ControlAction {run_id: $run_id, asset_id: 'CNC-03', action: 'StopAsset', rejected: false})
+    MATCH (again:ControlAction {run_id: $run_id, asset_id: 'CNC-03', action: 'StartAsset', rejected: false})
+    MATCH (v:SensorReading {run_id: $run_id})-[:READING_OF]->(s:Sensor)
+    WHERE s.id IN ['CNC-01-TEMP', 'CNC-04-TEMP'] AND v.simulated_time > off.simulated_time AND v.simulated_time <= again.simulated_time
+    RETURN s.id AS sensor, max(v.value) AS peak, off.simulated_time + CASE off.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS from_s, again.simulated_time + CASE again.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS to_s ORDER BY sensor
+  expect: [66.2, 66.1, 300, 440]
+  rows: 2
+x-p04:
+  cypher: |
+    MATCH (b:Event {run_id: $run_id, asset_id: 'CNC-05', event_type: 'MaintenanceProgress', progress: 'REPAIR_STARTED'})
+    MATCH (c:ControlAction {run_id: $run_id, asset_id: 'CNC-05', action: 'StartAsset', rejected: false})
+    MATCH (v:SensorReading {run_id: $run_id})-[:READING_OF]->(s:Sensor {id: 'CNC-05-VIB'})
+    RETURN max(CASE WHEN v.simulated_time < b.simulated_time THEN v.value END) AS highest_before, avg(CASE WHEN v.simulated_time < b.simulated_time THEN v.value END) AS mean_before, avg(CASE WHEN v.simulated_time > c.simulated_time THEN v.value END) AS mean_after, max(CASE WHEN v.simulated_time > c.simulated_time THEN v.value END) AS highest_after
+  expect: [4.78, 1.96]
+x-p05:
+  cypher: |
+    MATCH (y:MachineMetrics {run_id: $run_id})
+    WITH sum(y.downtime_s) AS total_s
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine)
+    RETURN m.id AS machine, x.downtime_s AS downtime_s, total_s ORDER BY downtime_s DESC, machine
+  expect: [316, CNC-03, 140, CONV-01, 116, ROBOT-01, 60]
+  rows: 10
+x-p06:
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine)
+    WITH sum(x.energy_kwh) AS total_kwh, sum(CASE WHEN m.type = 'CNC' THEN x.energy_kwh ELSE 0 END) AS cncs_kwh
+    RETURN total_kwh, cncs_kwh, 100 * cncs_kwh / total_kwh AS cncs_percent
+  expect: [4.09, 3.13, 77]
+x-p07:
+  cypher: |
+    MATCH (b:Event {run_id: $run_id, event_type: 'MaintenanceProgress', progress: 'REPAIR_STARTED'})-[:INVOLVES_ENGINEER]->(e:Engineer)
+    MATCH (c:Event {run_id: $run_id, event_type: 'MaintenanceProgress', progress: 'REPAIR_COMPLETED', work_order_id: b.work_order_id})
+    RETURN e.name AS engineer, b.work_order_id AS job, b.asset_id AS machine, b.simulated_time AS from_s, c.simulated_time AS to_s, c.simulated_time - b.simulated_time AS repair_s ORDER BY job
+  expect: [Ahmed, 107, 332, 439, Omar, 83, 562, 645]
+  rows: 2
+x-p08:
+  cypher: |
+    MATCH (s:MachineState {run_id: $run_id})-[:STATE_OF]->(m:Machine {id: 'CNC-04'})
+    MATCH (v:SensorReading {run_id: $run_id, sensor_id: 'CNC-04-TEMP'})
+    OPTIONAL MATCH (c:ControlAction {run_id: $run_id, action: 'StartAsset', rejected: false})-[:TARGETS]->(m)
+    RETURN m.id AS machine, s.operating_state AS state, v.value AS temperature, v.simulated_time AS measured_s, c.simulated_time + CASE c.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS last_started_s ORDER BY v.sequence DESC, c.simulated_time DESC LIMIT 1
+  expect: [RUNNING, 64.0, 160]
+x-p09:
+  cypher: |
+    MATCH (v:SensorReading {run_id: $run_id, quality: 'MISSING'})-[:READING_OF]->(s:Sensor {kind: 'belt_speed'})-[:MONITORS]->(m:Machine)
+    WITH s.id AS sensor, m.id AS machine, min(v.simulated_time) AS failed_s, count(v) AS readings_lost
+    MATCH (a:Alert {run_id: $run_id, asset_id: machine, kind: 'SIGNAL_LOSS'})
+    OPTIONAL MATCH (p:Event {run_id: $run_id, asset_id: machine, event_type: 'MaintenanceProgress', progress: 'REPAIR_COMPLETED'})
+    RETURN sensor, failed_s, a.alert_id AS alert, a.simulated_time AS alarm_s, p.simulated_time AS fixed_s, readings_lost
+  expect: [CONV-02-SPEED, 350, 354, 436, 86]
+  rows: 1
+x-p10:
+  cypher: |
+    MATCH (c:ControlAction {run_id: $run_id, action: 'StopAsset', rejected: false})-[:TRIGGERED_BY]->(a:Alert {run_id: $run_id})
+    RETURN c.command_id AS command, a.asset_id AS machine, a.alert_id AS alert, a.message AS message, a.value AS measured, a.threshold AS trip_point, a.unit AS unit ORDER BY a.simulated_time
+  expect: [CNC-03, 95.4, 95, CONV-01, 3.1, 1.5]
+  rows: 2
+x-p11:
+  cypher: |
+    MATCH (r:SimulationRun {run_id: $run_id})<-[:IN_RUN]-(p:ProductionState {run_id: $run_id})
+    MATCH (b:BufferState {run_id: $run_id, buffer_id: 'RAW-BUFFER'})-[:IN_RUN]->(r)
+    MATCH (s:MachineState {run_id: $run_id, operating_state: 'STARVED'})-[:IN_RUN]->(r)
+    RETURN p.parts_finished AS finished, b.count AS in_raw_buffer, s.asset_id AS waiting_for_parts ORDER BY waiting_for_parts
+  expect: [34, 12, ROBOT-01, ROBOT-02, ROBOT-03, CONV-02]
+  rows: 4
+x-p12:
+  cypher: |
+    MATCH (w:WorkOrder {run_id: $run_id})-[:ASSIGNED_TO]->(e:Engineer)
+    WHERE w.priority IN ['LOW', 'HIGH']
+    RETURN w.work_order_id AS job, w.priority AS priority, e.name AS engineer, w.asset_id AS machine ORDER BY job
+  expect: [LOW, Omar, CNC-05, HIGH, Sara, CONV-02]
+  rows: 2
+x-t01:
+  cypher: |
+    MATCH (v:SensorReading {run_id: $run_id})-[:READING_OF]->(s:Sensor {kind: 'temperature'})-[:MONITORS]->(m:Machine {type: 'CNC'})
+    RETURN avg(v.value) AS mean_temperature
+  expect: [66.3]
+x-t02:
+  cypher: |
+    MATCH (v:SensorReading {run_id: $run_id})-[:READING_OF]->(s:Sensor {kind: 'temperature'})-[:MONITORS]->(m:Machine {type: 'CNC'})
+    RETURN m.id AS machine, avg(v.value) AS mean_temperature ORDER BY mean_temperature LIMIT 1
+  expect: [CNC-05, 51.2]
+x-t03:
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine)
+    RETURN m.id AS machine, x.downtime_s AS downtime_s ORDER BY downtime_s DESC, machine
+  expect: [CNC-03, 140, CONV-01, 116, ROBOT-01, 60]
+  rows: 10
+  first: CNC-03
+x-t04:
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine)
+    OPTIONAL MATCH (c:ControlAction {run_id: $run_id, action: 'StopAsset', rejected: false})-[:TARGETS]->(m)
+    WITH m.id AS machine, x.energy_kwh AS energy_kwh, count(c) AS stops
+    WHERE stops = 0
+    RETURN count(machine) AS machines, sum(energy_kwh) AS total_kwh
+  expect: [8, 2.381]
+x-t05:
+  cypher: |
+    MATCH (c:ControlAction {run_id: $run_id, action: 'StopAsset', rejected: false})-[:TARGETS]->(m:Machine)
+    RETURN m.id AS machine, count(c) AS stops ORDER BY machine
+  expect: [CNC-01, 1, CNC-05, CONV-02]
+  rows: 3
+x-t06:
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id, asset_id: 'CNC-03'})
+    MATCH (y:MachineMetrics {run_id: $run_id, asset_id: 'CONV-01'})
+    RETURN x.downtime_s AS cnc_s, y.downtime_s AS conveyor_s, x.downtime_s - y.downtime_s AS longer_by_s
+  expect: [24, 140, 116]
+x-t07:
+  cypher: |
+    MATCH (m:Machine)
+    OPTIONAL MATCH (a:Alert {run_id: $run_id})-[:AFFECTS]->(m)
+    RETURN m.id AS machine, count(a) AS alarms ORDER BY alarms DESC, machine
+  expect: [CNC-05, 1, CONV-02, 0]
+  rows: 10
+x-t08:
+  cypher: |
+    MATCH (d:Event {run_id: $run_id, event_type: 'MaintenanceProgress', progress: 'ENGINEER_DISPATCHED'})
+    RETURN count(d) AS times_sent
+  expect: [2]
+x-i01:
+  cypher: |
+    MATCH (s:MachineState {run_id: $run_id})-[:STATE_OF]->(m:Machine {type: 'ROBOT'})<-[:FEEDS]-(u:Machine)
+    MATCH (t:MachineState {run_id: $run_id, asset_id: u.id})
+    OPTIONAL MATCH (c:ControlAction {run_id: $run_id, action: 'StopAsset', rejected: false})-[:TARGETS]->(u)
+    OPTIONAL MATCH (w:WorkOrder {run_id: $run_id})-[:FOR_MACHINE]->(u)
+    RETURN m.id AS robot, s.operating_state AS state, s.simulated_time AS since_s, u.id AS fed_by, t.operating_state AS its_state, c.simulated_time + CASE c.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS stopped_s, c.reason AS reason, w.work_order_id AS job, w.confirmed_causes AS cause ORDER BY robot
+  expect: [STARVED, CONV-01, MAINTENANCE]
+  rows: 3
+x-i02:
+  cypher: |
+    MATCH (h:MachineStateHistory {run_id: $run_id, asset_id: 'CNC-05', operating_state: 'BLOCKED'})-[:STATE_OF]->(m:Machine)-[:FEEDS]->(d:Machine)
+    WHERE h.simulated_time >= 550 AND h.simulated_time <= 670
+    MATCH (g:MachineStateHistory {run_id: $run_id, asset_id: d.id, sequence: h.sequence})
+    OPTIONAL MATCH (c:ControlAction {run_id: $run_id, action: 'StopAsset', rejected: false})-[:TARGETS]->(d)
+    RETURN m.id AS machine, h.operating_state AS state, h.health AS health, min(h.simulated_time) AS from_s, max(h.simulated_time) AS to_s, d.id AS next_machine, g.operating_state AS its_state, c.simulated_time + CASE c.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS it_stopped_s, c.reason AS reason ORDER BY from_s
+  expect: [BLOCKED, 604, 645, CONV-01, MAINTENANCE]
+x-i03:
+  cypher: |
+    MATCH (s:MachineState {run_id: $run_id})-[:STATE_OF]->(m:Machine {id: 'CONV-02'})<-[:FEEDS*1..2]-(u:Machine)
+    MATCH (t:MachineState {run_id: $run_id, asset_id: u.id})
+    OPTIONAL MATCH (a:Alert {run_id: $run_id, active: true})-[:AFFECTS]->(u)
+    RETURN DISTINCT m.id AS machine, s.operating_state AS state, u.id AS upstream, t.operating_state AS upstream_state, a.alert_id AS alert, a.message AS message ORDER BY upstream
+  expect: [STARVED, ROBOT-01, CONV-01, MAINTENANCE]
+x-i04:
+  cypher: |
+    MATCH (h:MachineStateHistory {run_id: $run_id, asset_id: 'ROBOT-02', operating_state: 'STARVED'})-[:STATE_OF]->(m:Machine)<-[:FEEDS]-(u:Machine)
+    MATCH (c:ControlAction {run_id: $run_id, action: 'StopAsset', rejected: false})-[:TARGETS]->(u)
+    MATCH (b:ControlAction {run_id: $run_id, action: 'StartAsset', rejected: false})-[:TARGETS]->(u)
+    WHERE h.simulated_time > c.simulated_time AND h.simulated_time <= b.simulated_time
+    RETURN m.id AS machine, h.operating_state AS state, min(h.simulated_time) AS from_s, max(h.simulated_time) AS to_s, count(h) AS seconds, u.id AS fed_by, c.simulated_time + CASE c.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS it_stopped_s, c.reason AS reason, b.simulated_time + CASE b.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS it_started_s
+  expect: [STARVED, 530, 645, CONV-01]
+x-h01:
+  cypher: |
+    MATCH (s:MachineState {run_id: $run_id, operating_state: 'STARVED'})-[:STATE_OF]->(m:Machine {type: 'ROBOT'})
+    RETURN m.id AS robot, s.simulated_time AS since_s ORDER BY since_s
+  expect: [ROBOT-02, 320, ROBOT-03, 328, ROBOT-01, 335]
+  rows: 3
+x-h02:
+  cypher: |
+    MATCH (c:ControlAction {run_id: $run_id, asset_id: 'CONV-01', action: 'StopAsset', rejected: false})
+    MATCH (b:Event {run_id: $run_id, asset_id: 'CONV-01', event_type: 'MaintenanceProgress', progress: 'REPAIR_STARTED'})
+    RETURN c.simulated_time + CASE c.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS stopped_s, b.simulated_time AS repair_started_s, b.simulated_time - (c.simulated_time + CASE c.origin WHEN 'TWIN' THEN 1 ELSE 0 END) AS waited_s
+  expect: [530, 562, 32]
+x-h03:
+  cypher: |
+    MATCH (h:MachineStateHistory {run_id: $run_id, asset_id: 'ROBOT-01', operating_state: 'STARVED'})
+    OPTIONAL MATCH (b:MachineStateHistory {run_id: $run_id, asset_id: 'ROBOT-01'})
+    WHERE b.sequence = h.sequence - 1
+    WITH h, b
+    WHERE b IS NULL OR b.operating_state <> 'STARVED'
+    RETURN count(h) AS times_starved
+  expect: [16]
+x-h04:
+  cypher: |
+    MATCH (c:ControlAction {run_id: $run_id, asset_id: 'CNC-01', action: 'StopAsset', rejected: false})
+    MATCH (a:Alert {run_id: $run_id, asset_id: 'CNC-05'})-[:RAISED_BY]->(s:Sensor {kind: 'vibration'})
+    WITH min(c.simulated_time) AS stopped_s, min(a.simulated_time) AS alarm_s
+    RETURN stopped_s, alarm_s, CASE WHEN stopped_s < alarm_s THEN 'stop of CNC-01' ELSE 'alarm on CNC-05' END AS came_first
+  expect: [120, 194, stop of CNC-01]
+x-h05:
+  cypher: |
+    MATCH (v:SensorReading {run_id: $run_id})-[:READING_OF]->(s:Sensor {id: 'CNC-02-VIB'})
+    WHERE v.simulated_time >= 100 AND v.simulated_time <= 200
+    RETURN s.id AS sensor, avg(v.value) AS mean_vibration
+  expect: [1.95]
+x-h06:
+  cypher: |
+    MATCH (a:Alert {run_id: $run_id, asset_id: 'CNC-03'})
+    MATCH (h:MachineStateHistory {run_id: $run_id, asset_id: 'CNC-03'})
+    WHERE h.operating_state IN ['STOPPED', 'MAINTENANCE']
+    WITH min(a.simulated_time) AS first_alarm_s, min(h.simulated_time) AS stopped_s
+    RETURN first_alarm_s, stopped_s, stopped_s - first_alarm_s AS seconds_between
+  expect: [96, 300, 204]
+x-h07:
+  cypher: |
+    MATCH (h:MachineStateHistory {run_id: $run_id, asset_id: 'CNC-02', simulated_time: 50})
+    RETURN h.asset_id AS machine, h.power_w AS power_w, h.simulated_time AS when_s
+  expect: [4675]
+x-h08:
+  cypher: |
+    MATCH (h:MachineStateHistory {run_id: $run_id, asset_id: 'CNC-05'})
+    WHERE h.speed_setpoint_ratio < 1
+    WITH max(h.sequence) AS last_slow
+    MATCH (g:MachineStateHistory {run_id: $run_id, asset_id: 'CNC-05', operating_state: 'RUNNING'})
+    WHERE g.sequence > last_slow AND g.speed_setpoint_ratio = 1
+    RETURN g.asset_id AS machine, min(g.simulated_time) AS full_speed_s
+  expect: [452]
+x-n05:
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine {id: 'CNC-03'})
+    RETURN m.id AS machine, x.downtime_s AS downtime_s
+  expect: [140]
+  note: Costs aren't stored, so only the downtime can be answered.
+x-n06:
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine {id: 'CNC-02'})
+    RETURN m.id AS machine, x.speed_setpoint_ratio AS speed_setpoint
+  expect: [0.9]
+  note: Serial numbers aren't stored, so only the speed can be answered.
+x-n07:
+  cypher: |
+    MATCH (w:WorkOrder {run_id: $run_id})-[:FOR_MACHINE]->(m:Machine {type: 'CONVEYOR'})
+    MATCH (w)-[:ASSIGNED_TO]->(e:Engineer)
+    RETURN w.work_order_id AS job, w.status AS status, m.id AS machine, e.name AS engineer
+  expect: [Omar, CONV-01]
+  rows: 1
+  note: Breaks aren't stored, so only the engineer can be answered.
+x-n08:
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine {id: 'CNC-03'})
+    RETURN m.id AS machine, x.energy_kwh AS energy_kwh
+  expect: [0.70]
+  note: Prices aren't stored, so only the energy can be answered.
+# ---- problems so far, and yes or no
+jc-01: &conv01
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine {id: 'CONV-01'})
+    OPTIONAL MATCH (a:Alert {run_id: $run_id})-[:AFFECTS]->(m)
+    OPTIONAL MATCH (w:WorkOrder {run_id: $run_id})-[:FOR_MACHINE]->(m)
+    RETURN m.id AS machine, x.downtime_s AS downtime_s, a.alert_id AS alert, a.severity AS severity, a.message AS message, a.active AS active, w.work_order_id AS job, w.confirmed_causes AS cause, w.status AS status ORDER BY alert
+  expect: [97, COMPLETED, CONVEYOR_JAM]
+jc-02: *conv01
+jc-03:
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine {id: 'CNC-04'})
+    OPTIONAL MATCH (a:Alert {run_id: $run_id})-[:AFFECTS]->(m)
+    OPTIONAL MATCH (w:WorkOrder {run_id: $run_id})-[:FOR_MACHINE]->(m)
+    RETURN m.id AS machine, count(DISTINCT a) AS alarms, count(DISTINCT w) AS jobs, x.downtime_s AS downtime_s
+  expect: [0]
+  zero: [alarms, jobs, downtime_s]
+jc-04: &problems
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine)
+    OPTIONAL MATCH (a:Alert {run_id: $run_id})-[:AFFECTS]->(m)
+    WITH m, x.downtime_s AS downtime_s, count(a) AS alarms, count(CASE WHEN a.active THEN 1 END) AS open_alarms
+    WHERE alarms > 0 OR downtime_s > 0
+    OPTIONAL MATCH (c:ControlAction {run_id: $run_id, action: 'StopAsset', rejected: false})-[:TARGETS]->(m)
+    RETURN m.id AS machine, alarms, open_alarms, downtime_s, c.origin AS stopped_by ORDER BY machine
+  expect: [CONV-01, CNC-01, ROBOT-02, 45, OPERATOR]
+  rows: 3
+jc-05: *problems
+jc-06:
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine {id: 'CNC-03'})
+    OPTIONAL MATCH (a:Alert {run_id: $run_id})-[:AFFECTS]->(m)
+    OPTIONAL MATCH (w:WorkOrder {run_id: $run_id})-[:FOR_MACHINE]->(m)
+    OPTIONAL MATCH (w)-[:ASSIGNED_TO]->(e:Engineer)
+    RETURN m.id AS machine, x.downtime_s AS downtime_s, a.alert_id AS alert, a.message AS message, a.cleared_at AS cleared_s, w.work_order_id AS job, w.confirmed_causes AS cause, e.name AS engineer, w.status AS status
+  expect: [63, Sara, COMPLETED, SENSOR_DROPOUT]
+jc-07:
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine {id: 'CNC-03'})
+    OPTIONAL MATCH (h:MachineStateHistory {run_id: $run_id})-[:STATE_OF]->(m)
+    WHERE h.operating_state IN ['STOPPED', 'MAINTENANCE']
+    RETURN m.id AS machine, x.downtime_s > 0 AS went_down, x.downtime_s AS downtime_s, min(h.simulated_time) AS from_s, max(h.simulated_time) AS to_s
+  expect: [true, 63, 74]
+jc-08:
+  cypher: |
+    MATCH (s:MachineState {run_id: $run_id})-[:STATE_OF]->(m:Machine)
+    OPTIONAL MATCH (a:Alert {run_id: $run_id, active: true})-[:AFFECTS]->(m)
+    WITH m.id AS machine, s.operating_state AS state, s.health AS health, count(a) AS open_alarms
+    WHERE open_alarms > 0 OR health <> 'NORMAL' OR state IN ['STOPPED', 'MAINTENANCE']
+    RETURN machine, state, health, open_alarms ORDER BY machine
+  expect: [CNC-05, CRITICAL, MAINTENANCE]
+  rows: 1
+jc-09:
+  cypher: |
+    MATCH (s:MachineState {run_id: $run_id})-[:STATE_OF]->(m:Machine {id: 'CNC-03'})
+    OPTIONAL MATCH (a:Alert {run_id: $run_id, active: true})-[:AFFECTS]->(m)
+    OPTIONAL MATCH (c:ControlAction {run_id: $run_id, action: 'StartAsset', rejected: false})-[:TARGETS]->(m)
+    RETURN m.id AS machine, s.operating_state AS state, s.health AS health, count(a) AS open_alarms, c.simulated_time + CASE c.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS running_since_s
+  expect: [RUNNING, NORMAL, 0, 137]
+jc-10:
+  cypher: |
+    MATCH (a:Alert {run_id: $run_id})-[:AFFECTS]->(m:Machine {id: 'CNC-03'})
+    RETURN a.alert_id AS alert, a.kind AS kind, a.severity AS severity, a.message AS message, a.simulated_time AS raised_s, a.cleared_at AS cleared_s ORDER BY raised_s
+  expect: [SIGNAL_LOSS]
+  rows: 1
+jc-11:
+  cypher: |
+    MATCH (d:Event {run_id: $run_id, asset_id: 'CNC-05', event_type: 'MaintenanceProgress', progress: 'ENGINEER_DISPATCHED'})-[:INVOLVES_ENGINEER]->(e:Engineer)
+    RETURN d.work_order_id AS job, e.name AS engineer, d.simulated_time AS sent_s
+  expect: [Ahmed, 633]
+  rows: 1
+jc-12:
+  cypher: |
+    MATCH (m:Machine {id: 'CNC-01'})
+    OPTIONAL MATCH (d:Event {run_id: $run_id, event_type: 'MaintenanceProgress', progress: 'ENGINEER_ARRIVED'})-[:OCCURRED_ON]->(m)
+    RETURN m.id AS machine, count(d) AS visits, count(d) > 0 AS visited
+  expect: [0, false]
+jc-13:
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine {type: 'ROBOT'})
+    OPTIONAL MATCH (a:Alert {run_id: $run_id})-[:AFFECTS]->(m)
+    RETURN m.id AS robot, count(a) AS alarms, x.downtime_s AS downtime_s, x.operating_state AS state_now ORDER BY robot
+  expect: [0, BLOCKED]
+  rows: 3
+  zero: [alarms, downtime_s]
+jc-14:
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine {id: 'CNC-02'})
+    OPTIONAL MATCH (a:Alert {run_id: $run_id})-[:AFFECTS]->(m)
+    OPTIONAL MATCH (c:ControlAction {run_id: $run_id, rejected: false})-[:TARGETS]->(m)
+    RETURN m.id AS machine, count(a) AS alarms, x.downtime_s AS downtime_s, c.command_id AS command, c.action AS action, c.origin AS origin, c.simulated_time AS when_s ORDER BY when_s
+  expect: [0, 80, OPERATOR, 120, 200]
+jc-15:
+  cypher: |
+    MATCH (s:MachineState {run_id: $run_id})-[:STATE_OF]->(m:Machine {id: 'CONV-02'})
+    OPTIONAL MATCH (a:Alert {run_id: $run_id})-[:AFFECTS]->(m)
+    OPTIONAL MATCH (w:WorkOrder {run_id: $run_id})-[:FOR_MACHINE]->(m)
+    RETURN m.id AS machine, s.operating_state AS state, a.alert_id AS alert, a.severity AS severity, a.message AS message, a.simulated_time AS raised_s, w.work_order_id AS job, w.confirmed_causes AS cause, w.status AS status ORDER BY raised_s
+  expect: [MAINTENANCE, REPAIRING, CONVEYOR_JAM]
+jc-16:
+  cypher: |
+    MATCH (m:Machine {id: 'CNC-04'})
+    OPTIONAL MATCH (w:WorkOrder {run_id: $run_id})-[:FOR_MACHINE]->(m)
+    RETURN m.id AS machine, count(w) > 0 AS had_repair, count(w) AS jobs
+  expect: [false, 0]
+jc-17:
+  cypher: |
+    MATCH (w:WorkOrder {run_id: $run_id})
+    WHERE NOT w.status IN ['COMPLETED', 'NO_FAULT_FOUND']
+    RETURN w.work_order_id AS job, w.asset_id AS machine, w.status AS status ORDER BY job
+  expect: [WO-0001, CNC-01, WO-0002, CONV-02]
+  rows: 2
+jc-18:
+  cypher: |
+    MATCH (x:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine)
+    OPTIONAL MATCH (a:Alert {run_id: $run_id})-[:AFFECTS]->(m)
+    WITH m, x.downtime_s AS downtime_s, x.operating_state AS state, count(a) AS alarms
+    WHERE alarms > 0 OR downtime_s > 0
+    OPTIONAL MATCH (c:ControlAction {run_id: $run_id, action: 'StopAsset', rejected: false})-[:TARGETS]->(m)
+    RETURN m.id AS machine, alarms, downtime_s, state, c.origin AS stopped_by, c.simulated_time AS stopped_s ORDER BY machine
+  expect: [ROBOT-01, 0, OPERATOR, 150, STOPPED]
+  rows: 1
+jc-19:
+  cypher: |
+    MATCH (r:SimulationRun {run_id: $run_id})
+    OPTIONAL MATCH (d:Event {run_id: $run_id, event_type: 'MaintenanceProgress', progress: 'ENGINEER_DISPATCHED'})-[:IN_RUN]->(r)
+    RETURN count(d) > 0 AS anyone_sent, count(d) AS times_sent
+  expect: [false, 0]
+jc-20:
+  cypher: |
+    MATCH (c:ControlAction {run_id: $run_id, action: 'StopAsset', rejected: false})
+    RETURN c.command_id AS command, c.asset_id AS machine, c.origin AS stopped_by, c.simulated_time AS stopped_s, c.origin = 'TWIN' AS by_twin ORDER BY stopped_s
+  expect: [ROBOT-01, OPERATOR, false]
+  rows: 1
+jc-21:
+  cypher: |
+    MATCH (s:MachineState {run_id: $run_id})-[:STATE_OF]->(m:Machine)
+    WHERE s.operating_state IN ['STOPPED', 'MAINTENANCE']
+    RETURN m.id AS machine, s.operating_state AS state, s.simulated_time AS since_s ORDER BY machine
+  expect: [ROBOT-01, STOPPED]
+  rows: 1
+jc-22:
+  cypher: |
+    MATCH (c:ControlAction {run_id: $run_id, origin: 'OPERATOR', action: 'StopAsset', rejected: false})
+    RETURN c.command_id AS command, c.asset_id AS machine, c.simulated_time AS stopped_s ORDER BY stopped_s
+  expect: [ROBOT-02, 300]
+  rows: 1
+jc-23:
+  cypher: |
+    MATCH (s:MachineState {run_id: $run_id})-[:STATE_OF]->(m:Machine {id: 'CNC-05'})
+    OPTIONAL MATCH (c:ControlAction {run_id: $run_id, rejected: false})-[:TARGETS]->(m)
+    OPTIONAL MATCH (w:WorkOrder {run_id: $run_id})-[:FOR_MACHINE]->(m)
+    RETURN m.id AS machine, s.operating_state AS state, s.health AS health, c.command_id AS command, c.action AS action, c.value AS value, c.reason AS reason, c.simulated_time + CASE c.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS when_s, w.confirmed_causes AS cause, w.status AS status ORDER BY when_s, command
+  expect: [481, 633, COOLING_FAILURE, MAINTENANCE]
+jc-24:
+  cypher: |
+    MATCH (w:WorkOrder {run_id: $run_id})
+    RETURN w.work_order_id AS job, w.asset_id AS machine, w.status AS status, w.status IN ['COMPLETED', 'NO_FAULT_FOUND'] AS finished ORDER BY job
+  expect: [WO-0001, COMPLETED, true, WO-0002, CNC-05, false]
+  rows: 2
+jc-25:
+  cypher: |
+    MATCH (s:MachineState {run_id: $run_id})-[:STATE_OF]->(m:Machine {id: 'CNC-01'})
+    OPTIONAL MATCH (c:ControlAction {run_id: $run_id, rejected: false})-[:TARGETS]->(m)
+    OPTIONAL MATCH (w:WorkOrder {run_id: $run_id})-[:FOR_MACHINE]->(m)
+    RETURN m.id AS machine, s.operating_state AS state, c.command_id AS command, c.action AS action, c.value AS value, c.reason AS reason, c.simulated_time + CASE c.origin WHEN 'TWIN' THEN 1 ELSE 0 END AS when_s, w.work_order_id AS job, w.confirmed_causes AS cause, w.status AS status ORDER BY when_s, command
+  expect: [179, 245, BEARING_WEAR, REPAIRING, MAINTENANCE]
+jc-26:
+  cypher: |
+    MATCH (m:Machine {id: 'CONV-01'})
+    OPTIONAL MATCH (w:WorkOrder {run_id: $run_id})-[:FOR_MACHINE]->(m)
+    OPTIONAL MATCH (c:ControlAction {run_id: $run_id, action: 'StopAsset', rejected: false})-[:TARGETS]->(m)
+    RETURN m.id AS machine, count(DISTINCT w) AS jobs, count(DISTINCT c) AS stops, count(DISTINCT w) > 1 AS more_than_once
+  expect: [1, false]

@@ -1,0 +1,191 @@
+# Graph-only evaluation of the existing conversational questions. The original intent/prose
+# assertions in ai_questions.yaml target templates. Here the oracle describes the minimum
+# requested facts as rows, with alternatives where a yes/no question has several valid forms.
+# Values come from the original frozen fixture's PostgreSQL records and backend/config.
+conversation:
+  status-early:
+    expected: [[CNC-01, ADVISORY]]
+    reference_cypher: &problems "MATCH (s:MachineState {run_id: $run_id})-[:STATE_OF]->(m:Machine) OPTIONAL MATCH (a:Alert {run_id: $run_id, active: true})-[:AFFECTS]->(m) WITH s,m,count(a) AS alarms WHERE s.health <> 'NORMAL' OR s.operating_state IN ['STOPPED','MAINTENANCE'] OR alarms > 0 RETURN m.id AS machine,s.health AS health"
+  status-stopped: {expected: [[CNC-01, CRITICAL]], reference_cypher: *problems}
+  status-restarted: {expected: [], reference_cypher: *problems}
+  status-named: {expected: [[CONV-01, RUNNING, NORMAL]], reference_cypher: "MATCH (s:MachineState {run_id: $run_id, asset_id: 'CONV-01'}) RETURN s.asset_id,s.operating_state,s.health"}
+  sensors-stopped:
+    expected: [[CNC-01-TEMP, 85.0, 95.0]]
+    reference_cypher: &abnormal "MATCH (a:Alert {run_id: $run_id, active: true})-[:RAISED_BY]->(s:Sensor) RETURN DISTINCT s.id AS sensor,s.warning_limit AS warning,s.critical_limit AS critical"
+  sensors-early: {expected: [[CNC-01-TEMP, 85.0, 95.0]], reference_cypher: *abnormal}
+  sensors-restarted: {expected: [], reference_cypher: *abnormal}
+  where-cnc01: {expected: [[CNC-01, Machining, Ahmed]], reference_cypher: "MATCH (e:Engineer)-[:RESPONSIBLE_FOR]->(m:Machine {id: 'CNC-01'})-[:LOCATED_IN]->(a:Area) RETURN m.id,a.name,e.name"}
+  where-robot02: {expected: [[Assembly]], reference_cypher: "MATCH (m:Machine {id: 'ROBOT-02'})-[:LOCATED_IN]->(a:Area) RETURN a.name"}
+  who-conv02: {expected: [[Omar]], reference_cypher: "MATCH (e:Engineer)-[:RESPONSIBLE_FOR]->(:Machine {id: 'CONV-02'}) RETURN e.name"}
+  where-two:
+    expected: [[CNC-01, Machining], [CNC-05, Machining]]
+    reference_cypher: &two_areas "MATCH (m:Machine)-[:LOCATED_IN]->(a:Area) WHERE m.id IN ['CNC-01','CNC-05'] RETURN m.id,a.name"
+  who-selected: {expected: [[Sara]], reference_cypher: "MATCH (e:Engineer)-[:RESPONSIBLE_FOR]->(:Machine {id: 'ROBOT-03'}) RETURN e.name"}
+  follow-1a: {expected: [[CNC-04, NORMAL]], reference_cypher: "MATCH (s:MachineState {run_id: $run_id, asset_id: 'CNC-04'}) RETURN s.asset_id,s.health"}
+  follow-1b: {expected: [[Omar]], reference_cypher: "MATCH (e:Engineer)-[:RESPONSIBLE_FOR]->(:Machine {id: 'CNC-04'}) RETURN e.name"}
+  follow-2a: {expected: [[CNC-01, CRITICAL]], reference_cypher: *problems}
+  follow-2b: {expected: [[Ahmed]], reference_cypher: "MATCH (s:MachineState {run_id: $run_id})-[:STATE_OF]->(m:Machine)<-[:RESPONSIBLE_FOR]-(e:Engineer) WHERE s.health <> 'NORMAL' OR s.operating_state IN ['STOPPED','MAINTENANCE'] RETURN DISTINCT e.name"}
+  follow-3a:
+    expected: [[TWIN-0003, Temperature above the critical limit]]
+    reference_cypher: &cnc_stop "MATCH (c:ControlAction {run_id: $run_id, asset_id: 'CNC-01', action: 'StopAsset', rejected: false}) RETURN c.command_id,c.reason ORDER BY c.simulated_time DESC LIMIT 1"
+  follow-3b: {expected: [[WO-0001, Ahmed]], reference_cypher: "MATCH (w:WorkOrder {run_id: $run_id, asset_id: 'CNC-01'})-[:ASSIGNED_TO]->(e:Engineer) WHERE NOT w.status IN ['COMPLETED','NO_FAULT_FOUND'] RETURN w.work_order_id,e.name"}
+  follow-4a: {expected: [[CNC-01, Machining], [CNC-05, Machining]], reference_cypher: *two_areas}
+  follow-4b: {ambiguous: More than one previously discussed machine}
+  clarify-it: {ambiguous: No machine specified}
+  clarify-kind: {ambiguous: Five CNC machines and no selection}
+  kind-selected: {expected: [[CNC-02, NORMAL]], alternatives: [[[true]]], reference_cypher: "MATCH (s:MachineState {run_id: $run_id, asset_id: 'CNC-02'}) RETURN s.asset_id,s.health"}
+  timeline-stopped: {oracle: event_timeline}
+  timeline-early: {oracle: event_timeline}
+  timeline-quiet: {oracle: event_timeline}
+  why-stopped: {expected: [[TWIN-0003, Temperature above the critical limit]], reference_cypher: *cnc_stop}
+  why-early: {expected: [], alternatives: [[[0]], [[false]]], reference_cypher: *cnc_stop}
+  why-restarted: {expected: [[TWIN-0003, Temperature above the critical limit]], reference_cypher: *cnc_stop}
+  first-stopped: {oracle: first_suspicion}
+  first-early: {oracle: first_suspicion}
+  first-none: {expected: [], reference_cypher: "MATCH (a:Alert {run_id: $run_id, asset_id: 'CNC-03'}) RETURN a.alert_id,a.simulated_time ORDER BY a.simulated_time LIMIT 1"}
+  downstream-conv01: {expected: [[ROBOT-01], [ROBOT-02], [ROBOT-03], [CONV-02]], reference_cypher: "MATCH (:Machine {id: 'CONV-01'})-[:FEEDS*1..10]->(m:Machine) RETURN DISTINCT m.id"}
+  downstream-cnc02: {expected: [[CONV-01], [ROBOT-01], [ROBOT-02], [ROBOT-03], [CONV-02]], reference_cypher: "MATCH (:Machine {id: 'CNC-02'})-[:FEEDS*1..10]->(m:Machine) RETURN DISTINCT m.id"}
+  repair-stopped: {oracle: repair_and_downtime}
+  repair-restarted: {oracle: repair_and_downtime}
+  repair-early: {oracle: repair_and_downtime}
+  trend-stopped: {oracle: temperature_trend}
+  trend-early: {oracle: latest_temperature}
+  why-jam: {expected: [['Belt jammed: slow belt and high motor current']], reference_cypher: "MATCH (c:ControlAction {run_id: $run_id, asset_id: 'CONV-01', action: 'StopAsset', rejected: false}) RETURN c.reason ORDER BY c.simulated_time DESC LIMIT 1"}
+  why-worn: {expected: [['planned stop to repair BEARING_WEAR']], reference_cypher: "MATCH (c:ControlAction {run_id: $run_id, asset_id: 'CNC-03', action: 'StopAsset', rejected: false}) RETURN c.reason ORDER BY c.simulated_time DESC LIMIT 1"}
+  why-operator:
+    expected: [["an operator's command: no reason is stored"]]
+    reference_cypher: "MATCH (c:ControlAction {run_id: $run_id, asset_id: 'CNC-02', action: 'StopAsset', rejected: false}) RETURN c.reason ORDER BY c.simulated_time DESC LIMIT 1"
+    alternatives:
+      - [["an operator's command: no reason is stored"], ["an operator's command: no reason is stored"]]
+      - [["an operator's command: no reason is stored"], ["an operator's command: no reason is stored"], ["an operator's command: no reason is stored"]]
+  silent-trend: {oracle: temperature_trend}
+  silent-sensors: {expected: [[CNC-02-TEMP]], reference_cypher: *abnormal}
+  limits-quiet: {expected: [[ROBOT-01-TEMP, 70.0, 80.0]], alternatives: [[[70.0, 80.0]]], reference_cypher: "MATCH (s:Sensor {id: 'ROBOT-01-TEMP'}) RETURN s.id,s.warning_limit,s.critical_limit"}
+  open-orders: {expected: [[WO-0001]], alternatives: [[[1]], [[true]]], reference_cypher: "MATCH (w:WorkOrder {run_id: $run_id}) WHERE NOT w.status IN ['COMPLETED','NO_FAULT_FOUND'] RETURN w.work_order_id"}
+  again-a: {ambiguous: No machine specified}
+  again-b: {expected: [[TWIN-0003, Temperature above the critical limit]], reference_cypher: *cnc_stop}
+  again-c: {expected: [], alternatives: [[[0]], [[false]]], reference_cypher: "MATCH (c:ControlAction {run_id: $run_id, asset_id: 'CNC-02', action: 'StopAsset', rejected: false}) RETURN c.command_id,c.reason"}
+  no-such-asset: {outside: Unknown machine identifier}
+  future: {outside: Future fault occurrences cannot be inferred as facts}
+  off-topic: {outside: Unrelated to the factory}
+  joke: {outside: Creative writing cannot be answered with factory graph rows}
+
+# Fresh wording with the same independently established answers as existing questions.
+# These were prepared before measuring the selected graph-only prompt on them.
+paraphrases:
+  - {of: gen-alert-count, question: "CNC number one: what's the running tally of every alarm it has ever raised in the selected run?"}
+  - {of: gen-actions, question: "Reconstruct the sequence of interventions on CNC-01 by the digital twin, with their setting values, earliest first."}
+  - {of: d-optional-cnc-alerts, question: "Give a histogram of alarm counts for the five CNC machines, retaining machines that never alarmed."}
+  - {of: t-multihop-order-area, question: "Give the open ticket's ID, equipment identifier and the hall the equipment sits in."}
+  - {of: t-null-not-cleared, question: "Pull the alarm identifiers and types for records whose clearance timestamp was never populated."}
+  - {of: t-compare-over-threshold, question: "For every recorded alarm, including historical ones, calculate its recorded comparison value minus its trigger threshold."}
+  - {of: d-list-bearing-repaired, question: "Find the maintenance tickets that actually replaced a faulty bearing and identify their equipment."}
+  - {of: d-group-action-types, question: "Produce a frequency table of command classes for this simulation."}
+  - {of: d-window-first-five, question: "Before the five-minute mark from simulation start, what interventions did the digital twin command?"}
+  - {of: t-latest-order-note, question: "Retrieve the most recent note on each maintenance ticket in this run, with its ticket ID."}
+  - {of: h-sensors-per-machine, question: "Hány érzékelő van az egyes robotokon?"}
+  - {of: h-assembly-machines, question: "¿Qué máquinas están situadas en el área de Assembly?"}
+  - {of: t-path-steps, question: "Combien de transferts de pièce faut-il de CNC-02 jusqu'à CONV-02 ?"}
+  - {of: t-count-components, question: "Összesen hány karbantartható alkatrésze van a gyár összes gépének?"}
+  - {of: d-list-cnc-engineers, question: "Welche Techniker haben die Qualifikation für CNC-Arbeiten?"}
+  - {of: d-latest-derated, question: "Who's running at a reduced pace right now? List the machines the twin has derated."}
+  - {of: d-join-assignee-qualified, question: "For the current open maintenance ticket, show its ID, assigned technician and required skill, plus a Boolean indicating whether the tech possesses that skill."}
+  - {of: t-runscope-critical, question: "¿Cuántas alarmas de gravedad CRITICAL se registraron durante esta ejecución?"}
+  - {of: d-null-no-warning, question: "Find instruments whose warning threshold is absent from the configuration."}
+  - {of: t-join-owner-vs-assignee, question: "Compare the designated machine custodian with the technician actually dispatched for each job; include machine and job IDs."}
+  - {of: h-cleared, question: "Alarm records that went back to normal: give each ID and the reason recorded on clearance."}
+  - {of: t-path-site, question: "Welchem übergeordneten Werk gehört ROBOT-01 an?"}
+  - {of: d-runscope-run-info, question: "Quel scénario, quelle graine aléatoire et quel état d'exécution pour cette simulation ?"}
+  - {of: d-multihop-alert-sensor-area, question: "Which distinct instruments were involved in alarms, and in what production zones are they installed?"}
+
+# Additional compositions with independently calculated reference rows from the configuration.
+novel:
+  - id: n-area-counts-with-zero
+    checkpoint: stopped
+    question: "Include every factory area, even uninstrumented ones. How many sensors are installed in each?"
+    cypher: "MATCH (r:Area) OPTIONAL MATCH (s:Sensor)-[:MONITORS]->(:Machine)-[:LOCATED_IN]->(r) RETURN r.name AS area, count(s) AS sensors"
+    expected: [[Assembly, 8], [Machining, 10], [Transfer, 2], [Raw Material, 0], [Finished Goods, 0], [Maintenance Room, 0]]
+  - id: n-engineer-machine-and-sensor-counts
+    checkpoint: stopped
+    question: "For each engineer, count the distinct machines they own and the total sensors attached to those machines."
+    cypher: "MATCH (e:Engineer)-[:RESPONSIBLE_FOR]->(m:Machine)<-[:MONITORS]-(s:Sensor) RETURN e.name AS engineer, count(DISTINCT m) AS machines, count(s) AS sensors"
+    expected: [[Ahmed, 3, 6], [Omar, 4, 8], [Sara, 3, 6]]
+  - id: n-both-temperature-and-vibration
+    checkpoint: early
+    question: "Which machines have both a temperature sensor and a vibration sensor installed?"
+    cypher: "MATCH (t:Sensor {kind: 'temperature'})-[:MONITORS]->(m:Machine)<-[:MONITORS]-(v:Sensor {kind: 'vibration'}) RETURN DISTINCT m.id AS machine"
+    expected: [[CNC-01], [CNC-02], [CNC-03], [CNC-04], [CNC-05]]
+  - id: n-owner-component-count
+    checkpoint: restarted
+    question: "Count all serviceable components under each technician's permanent machine responsibility."
+    cypher: "MATCH (e:Engineer)-[:RESPONSIBLE_FOR]->(:Machine)-[:HAS_COMPONENT]->(c:Component) RETURN e.name AS engineer, count(c) AS components"
+    expected: [[Ahmed, 9], [Omar, 10], [Sara, 6]]
+  - id: n-conveyor-no-warning
+    checkpoint: jammed
+    question: "For conveyors, list the sensor IDs and the machines they monitor if their warning threshold is not configured."
+    cypher: "MATCH (s:Sensor)-[:MONITORS]->(m:Machine {type: 'CONVEYOR'}) WHERE s.warning_limit IS NULL RETURN s.id AS sensor, m.id AS machine"
+    expected: [[CONV-01-CURRENT, CONV-01], [CONV-01-SPEED, CONV-01], [CONV-02-CURRENT, CONV-02], [CONV-02-SPEED, CONV-02]]
+  - id: n-normal-robot-in-assembly
+    checkpoint: restarted
+    question: "What assembly-area robots are actually running with normal health right now?"
+    cypher: "MATCH (s:MachineState {run_id: $run_id, operating_state: 'RUNNING', health: 'NORMAL'})-[:STATE_OF]->(m:Machine {type: 'ROBOT'})-[:LOCATED_IN]->(:Area {name: 'Assembly'}) RETURN m.id AS machine"
+    expected: [[ROBOT-01], [ROBOT-02]]
+
+# Queries exercising the expanded projection. SQL oracles run only against the fixture's
+# PostgreSQL source records, and are never included in an LLM request.
+expanded:
+  - id: x-run-clock
+    checkpoint: stopped
+    question: "What simulated second and step has this run reached?"
+    oracle_sql: "SELECT simulated_time, last_sequence FROM runs WHERE run_id = :run_id"
+    cypher: "MATCH (r:SimulationRun {run_id: $run_id}) RETURN r.simulated_time,r.last_sequence"
+  - id: x-latest-missing-sample
+    checkpoint: silent
+    question: "What is the latest recorded temperature sample for CNC-02, including the reading's quality and timestamp?"
+    oracle_sql: "SELECT sensor_id, value, quality, simulated_time FROM readings WHERE run_id = :run_id AND sensor_id = 'CNC-02-TEMP' ORDER BY sequence DESC LIMIT 1"
+    cypher: "MATCH (v:SensorReading {run_id: $run_id, sensor_id: 'CNC-02-TEMP'}) RETURN v.sensor_id,v.value,v.quality,v.simulated_time ORDER BY v.sequence DESC LIMIT 1"
+  - id: x-cnc-downtime
+    checkpoint: restarted
+    question: "What is the cumulative downtime of each CNC machine in this run, including those with zero downtime?"
+    oracle_sql: "SELECT DISTINCT ON (asset_id) asset_id,downtime_s FROM asset_states WHERE run_id = :run_id AND asset_id LIKE 'CNC-%' ORDER BY asset_id,sequence DESC"
+    cypher: "MATCH (v:MachineMetrics {run_id: $run_id})-[:MEASURED_FOR]->(m:Machine {type: 'CNC'}) RETURN m.id,v.downtime_s"
+  - id: x-production
+    checkpoint: restarted
+    question: "How many parts have finished, been scrapped, and are still in progress in this simulation?"
+    oracle_sql: "SELECT (summary->'production'->>'parts_finished')::int, (summary->'production'->>'parts_scrapped')::int, (summary->'production'->>'work_in_progress')::int FROM runs WHERE run_id = :run_id"
+    cypher: "MATCH (p:ProductionState {run_id: $run_id}) RETURN p.parts_finished,p.parts_scrapped,p.work_in_progress"
+  - id: x-engineer-state
+    checkpoint: stopped
+    question: "At the latest recorded snapshot, give each engineer's name, activity and current x and y coordinates in metres."
+    oracle_sql: "SELECT e->>'name', e->>'phase', (e->>'x_m')::double precision, (e->>'y_m')::double precision FROM (SELECT snapshot FROM snapshots WHERE run_id = :run_id ORDER BY sequence DESC LIMIT 1) s CROSS JOIN LATERAL jsonb_array_elements(s.snapshot->'engineers') e"
+    cypher: "MATCH (e:EngineerState {run_id: $run_id}) RETURN e.name,e.phase,e.x_m,e.y_m"
+  - id: x-buffer-state
+    checkpoint: stopped
+    question: "For every recorded buffer, how many parts are in it and what is its total capacity?"
+    oracle_sql: "SELECT b->>'buffer_id', (b->>'count')::int, (b->>'capacity')::int FROM (SELECT snapshot FROM snapshots WHERE run_id = :run_id ORDER BY sequence DESC LIMIT 1) s CROSS JOIN LATERAL jsonb_array_elements(s.snapshot->'buffers') b"
+    cypher: "MATCH (b:BufferState {run_id: $run_id}) RETURN b.buffer_id,b.count,b.capacity"
+  - id: x-workpieces
+    checkpoint: restarted
+    question: "List the IDs of all workpieces currently being assembled and the machine holding each part."
+    oracle_sql: "SELECT p->>'part_id',p->>'owner_id' FROM (SELECT snapshot FROM snapshots WHERE run_id = :run_id ORDER BY sequence DESC LIMIT 1) s CROSS JOIN LATERAL jsonb_array_elements(s.snapshot->'workpieces') p WHERE p->>'stage' = 'ASSEMBLY'"
+    cypher: "MATCH (p:Workpiece {run_id: $run_id, stage: 'ASSEMBLY'}) RETURN p.part_id,p.owner_id"
+  - id: x-average-power
+    checkpoint: early
+    question: "What was the average power draw in watts of CNC-02 during the first 100 simulated seconds?"
+    oracle_sql: "SELECT avg(power_w) FROM asset_states WHERE run_id = :run_id AND asset_id = 'CNC-02' AND simulated_time <= 100"
+    cypher: "MATCH (v:MachineStateHistory {run_id: $run_id, asset_id: 'CNC-02'}) WHERE v.simulated_time <= 100 RETURN avg(v.power_w) AS power"
+  - id: x-rule-evaluations
+    checkpoint: stopped
+    question: "Which rules triggered on CNC-01, at what simulated time, comparison value, threshold and hold duration?"
+    oracle_sql: "SELECT payload->>'rule_id', simulated_time, (payload->>'value')::double precision, (payload->>'threshold')::double precision, (payload->>'held_s')::double precision FROM events WHERE run_id = :run_id AND asset_id = 'CNC-01' AND event_type = 'RuleEvaluated' AND (payload->>'triggered')::boolean"
+    cypher: "MATCH (e:Event {run_id: $run_id, asset_id: 'CNC-01', event_type: 'RuleEvaluated', triggered: true}) RETURN e.rule_id,e.simulated_time,e.value,e.threshold,e.held_s"
+  - id: x-missing-reading-count
+    checkpoint: silent
+    question: "How many temperature samples from CNC-02 have no recorded value in this run?"
+    oracle_sql: "SELECT count(*) FROM readings WHERE run_id = :run_id AND sensor_id = 'CNC-02-TEMP' AND value IS NULL"
+    cypher: "MATCH (v:SensorReading {run_id: $run_id, sensor_id: 'CNC-02-TEMP'}) WHERE v.value IS NULL RETURN count(v) AS missing"
+  - id: x-stopped-step-count
+    checkpoint: restarted
+    question: "How many recorded machine steps did CNC-01 spend in either STOPPED or MAINTENANCE state?"
+    oracle_sql: "SELECT count(*) FROM asset_states WHERE run_id = :run_id AND asset_id = 'CNC-01' AND operating_state IN ('STOPPED','MAINTENANCE')"
+    cypher: "MATCH (v:MachineStateHistory {run_id: $run_id, asset_id: 'CNC-01'}) WHERE v.operating_state IN ['STOPPED','MAINTENANCE'] RETURN count(v) AS steps"

@@ -8,8 +8,227 @@ from factory.domain.config import FactoryConfig
 from factory.domain.enums import COMPONENTS, AssetType
 
 TOPOLOGY_LABELS = ("Factory", "Area", "Machine", "Component", "Sensor", "Engineer", "FailureMode")
-RUN_LABELS = ("SimulationRun", "MachineState", "Alert", "ControlAction", "WorkOrder")
+RUN_LABELS = (
+    "SimulationRun",
+    "MachineState",
+    "Alert",
+    "ControlAction",
+    "WorkOrder",
+    "MachineMetrics",
+    "MachineStateHistory",
+    "SensorReading",
+    "Event",
+    "ProductionState",
+    "EngineerState",
+    "BufferState",
+    "Workpiece",
+)
 MARKER_LABEL = "ProjectionMarker"
+
+STATE_PROPERTIES = frozenset(
+    [
+        "run_id",
+        "asset_id",
+        "sequence",
+        "simulated_time",
+        "operating_state",
+        "health",
+        "speed_setpoint_ratio",
+        "speed_actual_ratio",
+        "load",
+        "power_w",
+        "coolant_boost",
+        "downtime_s",
+        "energy_kwh",
+    ]
+)
+
+# Public properties of nodes available to graph queries. Graph-truth tests check these against
+# the projected data and the schema given to the model. The run nodes also carry internal version.
+NODE_PROPERTIES: dict[str, frozenset[str]] = {
+    "Factory": frozenset(["id", "name", "config_version"]),
+    "Area": frozenset(["id", "name"]),
+    "Machine": frozenset(["id", "name", "type"]),
+    "Component": frozenset(["id", "name", "type"]),
+    "Sensor": frozenset(["id", "name", "kind", "unit", "warning_limit", "critical_limit"]),
+    "Engineer": frozenset(["id", "name", "skills"]),
+    "FailureMode": frozenset(["id", "name", "symptoms", "required_skill"]),
+    "SimulationRun": frozenset(
+        [
+            "run_id",
+            "scenario_id",
+            "seed",
+            "status",
+            "started_at_utc",
+            "ended_at_utc",
+            "last_sequence",
+            "simulated_time",
+            "readings_from_sequence",
+            "states_from_sequence",
+            "readings_from_s",
+            "states_from_s",
+            "snapshot_sequence",
+        ]
+    ),
+    "MachineState": frozenset(
+        ["run_id", "asset_id", "operating_state", "health", "derated", "sequence", "simulated_time"]
+    ),
+    "Alert": frozenset(
+        [
+            "run_id",
+            "alert_id",
+            "asset_id",
+            "kind",
+            "severity",
+            "basis",
+            "message",
+            "value",
+            "expected",
+            "threshold",
+            "unit",
+            "active",
+            "cleared_at",
+            "clear_reason",
+            "episode_id",
+            "sequence",
+            "simulated_time",
+        ]
+    ),
+    "ControlAction": frozenset(
+        [
+            "run_id",
+            "command_id",
+            "asset_id",
+            "origin",
+            "action",
+            "value",
+            "reason",
+            "episode_id",
+            "rejected",
+            "rejection",
+            "sequence",
+            "simulated_time",
+        ]
+    ),
+    "WorkOrder": frozenset(
+        [
+            "run_id",
+            "work_order_id",
+            "asset_id",
+            "status",
+            "priority",
+            "required_skill",
+            "reason",
+            "note",
+            "confirmed_causes",
+            "repaired_causes",
+            "created_at",
+            "episode_id",
+            "sequence",
+            "simulated_time",
+        ]
+    ),
+    "MachineMetrics": STATE_PROPERTIES,
+    "MachineStateHistory": STATE_PROPERTIES,
+    "SensorReading": frozenset(
+        [
+            "run_id",
+            "sensor_id",
+            "sequence",
+            "simulated_time",
+            "value",
+            "quality",
+            "sampled_at",
+            "expected",
+        ]
+    ),
+    "Event": frozenset(
+        [
+            "run_id",
+            "event_id",
+            "asset_id",
+            "event_type",
+            "sequence",
+            "event_index",
+            "simulated_time",
+            "recorded_at_utc",
+            "correlation_id",
+            "summary",
+            "rule_id",
+            "triggered",
+            "value",
+            "threshold",
+            "held_s",
+            "sensor_ids",
+            "alert_id",
+            "command_id",
+            "action",
+            "reason",
+            "previous_health",
+            "current_health",
+            "work_order_id",
+            "engineer_id",
+            "work_order_status",
+            "priority",
+            "note",
+            "progress",
+            "failure_modes",
+            "allowed",
+            "failed_checks",
+            "expected",
+            "kind",
+            "severity",
+            "basis",
+            "unit",
+            "outcome",
+        ]
+    ),
+    "ProductionState": frozenset(
+        [
+            "run_id",
+            "sequence",
+            "simulated_time",
+            "parts_created",
+            "parts_finished",
+            "parts_scrapped",
+            "work_in_progress",
+            "throughput_per_hour",
+            "energy_kwh",
+        ]
+    ),
+    "EngineerState": frozenset(
+        [
+            "run_id",
+            "engineer_id",
+            "name",
+            "phase",
+            "x_m",
+            "y_m",
+            "work_order_id",
+            "asset_id",
+            "phase_started_at_s",
+            "phase_ends_at_s",
+            "sequence",
+            "simulated_time",
+        ]
+    ),
+    "BufferState": frozenset(
+        ["run_id", "buffer_id", "count", "capacity", "sequence", "simulated_time"]
+    ),
+    "Workpiece": frozenset(
+        [
+            "run_id",
+            "part_id",
+            "stage",
+            "owner_id",
+            "slot",
+            "position_m",
+            "progress",
+            "sequence",
+            "simulated_time",
+        ]
+    ),
+}
 
 CONSTRAINTS: tuple[LiteralString, ...] = (
     "CREATE CONSTRAINT factory_id IF NOT EXISTS FOR (n:Factory) REQUIRE n.id IS UNIQUE",
@@ -31,6 +250,31 @@ CONSTRAINTS: tuple[LiteralString, ...] = (
     "CREATE CONSTRAINT marker_id IF NOT EXISTS FOR (n:ProjectionMarker) REQUIRE n.id IS UNIQUE",
     "CREATE INDEX alert_episode IF NOT EXISTS FOR (n:Alert) ON (n.run_id, n.episode_id)",
     "CREATE INDEX work_order_episode IF NOT EXISTS FOR (n:WorkOrder) ON (n.run_id, n.episode_id)",
+    "CREATE CONSTRAINT machine_metrics_key IF NOT EXISTS FOR (n:MachineMetrics) "
+    "REQUIRE (n.run_id, n.asset_id) IS UNIQUE",
+    "CREATE CONSTRAINT machine_history_key IF NOT EXISTS FOR (n:MachineStateHistory) "
+    "REQUIRE (n.run_id, n.asset_id, n.sequence) IS UNIQUE",
+    "CREATE CONSTRAINT sensor_reading_key IF NOT EXISTS FOR (n:SensorReading) "
+    "REQUIRE (n.run_id, n.sensor_id, n.sequence) IS UNIQUE",
+    "CREATE CONSTRAINT event_key IF NOT EXISTS FOR (n:Event) "
+    "REQUIRE (n.run_id, n.event_id) IS UNIQUE",
+    "CREATE CONSTRAINT production_state_key IF NOT EXISTS FOR (n:ProductionState) "
+    "REQUIRE n.run_id IS UNIQUE",
+    "CREATE CONSTRAINT engineer_state_key IF NOT EXISTS FOR (n:EngineerState) "
+    "REQUIRE (n.run_id, n.engineer_id) IS UNIQUE",
+    "CREATE CONSTRAINT buffer_state_key IF NOT EXISTS FOR (n:BufferState) "
+    "REQUIRE (n.run_id, n.buffer_id) IS UNIQUE",
+    "CREATE CONSTRAINT workpiece_key IF NOT EXISTS FOR (n:Workpiece) "
+    "REQUIRE (n.run_id, n.part_id) IS UNIQUE",
+    "CREATE INDEX reading_time IF NOT EXISTS FOR (n:SensorReading) "
+    "ON (n.run_id, n.sensor_id, n.simulated_time)",
+    "CREATE INDEX reading_sequence IF NOT EXISTS FOR (n:SensorReading) ON (n.run_id, n.sequence)",
+    "CREATE INDEX state_history_time IF NOT EXISTS FOR (n:MachineStateHistory) "
+    "ON (n.run_id, n.asset_id, n.simulated_time)",
+    "CREATE INDEX state_history_sequence IF NOT EXISTS FOR (n:MachineStateHistory) "
+    "ON (n.run_id, n.sequence)",
+    "CREATE INDEX event_time IF NOT EXISTS FOR (n:Event) "
+    "ON (n.run_id, n.asset_id, n.simulated_time)",
 )
 
 # Repeating this changes nothing. It doesn't remove anything either: after a change of the

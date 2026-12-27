@@ -13,14 +13,16 @@ from neo4j import AsyncDriver
 from sqlalchemy import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from ai_fixture import clear_graph
 from factory.contract.build import SnapshotBuilder
 from factory.domain.commands import SetSpeed, StopAsset
 from factory.domain.config import FactoryConfig
 from factory.graph import projector as projector_module
-from factory.graph.projector import GraphReplaced, Projector, apply
+from factory.graph.projector import OPERATOR_REASON, GraphReplaced, Projector, apply
 from factory.graph.queries import GraphQueries, GraphUnavailable
 from factory.graph.schema import CONSTRAINTS
 from factory.persistence.projection import LockedOutbox, Outbox, OutboxEntry
+from factory.persistence.retention import prune_telemetry
 from factory.persistence.store import PostgresRunStore
 from factory.runtime.owner import CommittedStep, OwnerState, SimulationOwner
 from support.databases import (
@@ -60,7 +62,11 @@ async def read(driver: AsyncDriver, query: str, **parameters: Any) -> list[dict[
 async def dump(driver: AsyncDriver) -> Dump:
     """Everything in the graph, without the marker, in a comparable form."""
     key = "labels(n)[0] + ':' + coalesce(n.run_id, '') + ':' + coalesce(n.asset_id, '') + ':' + "
-    key += "coalesce(n.alert_id, n.command_id, n.work_order_id, n.id, '')"
+    key += (
+        "coalesce(n.event_id, n.alert_id, n.command_id, n.work_order_id, n.sensor_id, "
+        "n.engineer_id, n.buffer_id, n.part_id, n.id, '') + ':' + "
+        "CASE WHEN n:SensorReading OR n:MachineStateHistory THEN toString(n.sequence) ELSE '' END"
+    )
     nodes = await read(
         driver,
         f"MATCH (n) WHERE NOT n:ProjectionMarker RETURN {key} AS key, properties(n) AS p",
@@ -138,6 +144,93 @@ async def test_the_seed_is_complete_and_idempotent(config: FactoryConfig, databa
 
 
 @in_loop
+async def test_quiet_steps_advance_the_graph_clock_and_measurements(
+    config: FactoryConfig, database: str
+) -> None:
+    async with stack(config, database) as (engine, driver, projector):
+        run = await play(config, engine, "nominal_baseline", 1)
+        await project_all(projector)
+        old_count = await scalar(engine, "SELECT count(*) FROM graph_outbox")
+        record = run.session.step()
+        await run.store.commit_step(run.session.run, record, run.session.floor())
+        assert await scalar(engine, "SELECT count(*) FROM graph_outbox") == old_count
+        await project_all(projector)
+        clock = await read(
+            driver,
+            "MATCH (r:SimulationRun) RETURN r.last_sequence AS sequence, "
+            "r.simulated_time AS seconds",
+        )
+        assert clock == [
+            {"sequence": record.frame.sequence, "seconds": record.frame.simulated_time}
+        ]
+        assert await count(driver, "SensorReading") == 2 * len(record.frame.readings)
+        assert await count(driver, "MachineStateHistory") == 2 * len(record.frame.tags)
+        metrics = await read(
+            driver,
+            "MATCH (m:MachineMetrics) RETURN m.asset_id AS asset, m.sequence AS sequence, "
+            "m.power_w AS power",
+        )
+        assert {m["asset"]: (m["sequence"], m["power"]) for m in metrics} == {
+            asset: (record.frame.sequence, tag.power_w) for asset, tag in record.frame.tags.items()
+        }
+
+
+@in_loop
+async def test_projection_prunes_retained_history_and_rebuilds_expired_runs(
+    config: FactoryConfig, database: str
+) -> None:
+    async with stack(config, database) as (engine, driver, projector):
+        old = await play(config, engine, "cooling_failure", 150)
+        await project_all(projector)
+        await prune_telemetry(engine, keep_runs=1, keep_steps=12)
+        await project_all(projector)
+        assert await count(driver, "SensorReading") == await scalar(
+            engine, "SELECT count(*) FROM readings"
+        )
+        assert await count(driver, "MachineStateHistory") == await scalar(
+            engine, "SELECT count(*) FROM asset_states"
+        )
+        bounds = await read(
+            driver,
+            "MATCH (r:SimulationRun) RETURN r.readings_from_sequence AS first, "
+            "r.last_sequence AS last",
+        )
+        assert bounds == [{"first": 139, "last": 150}]
+
+        await play(config, engine, "nominal_baseline", 15)
+        await prune_telemetry(engine, keep_runs=1, keep_steps=12)
+        await project_all(projector)
+        assert await count(driver, "SensorReading") == await scalar(
+            engine, "SELECT count(*) FROM readings"
+        )
+        assert await count(driver, "MachineStateHistory") == await scalar(
+            engine, "SELECT count(*) FROM asset_states"
+        )
+        assert await count(driver, "Event") == await scalar(engine, "SELECT count(*) FROM events")
+        expired = await read(
+            driver,
+            "MATCH (r:SimulationRun {run_id:$run}) RETURN r.readings_from_sequence AS first, "
+            "r.snapshot_sequence AS snapshot",
+            run=old.run_id,
+        )
+        assert expired == [{"first": None, "snapshot": None}]
+        metrics = await read(
+            driver,
+            "MATCH (m:MachineMetrics {run_id:$run}) RETURN m.asset_id AS asset, "
+            "m.downtime_s AS downtime, m.power_w AS power",
+            run=old.run_id,
+        )
+        assert len(metrics) == 10 and all(m["power"] is None for m in metrics)
+        assert {m["asset"]: m["downtime"] for m in metrics} == {
+            asset: tag.downtime_s for asset, tag in old.records[-1].frame.tags.items()
+        }
+        before = await dump(driver)
+        await projector.rebuild()
+        await project_all(projector)
+        assert await dump(driver) == before
+
+
+@in_loop
 async def test_a_run_is_projected_completely(config: FactoryConfig, database: str) -> None:
     async with stack(config, database) as (engine, driver, projector):
         run = await play(config, engine, "cooling_failure", 600)
@@ -190,8 +283,20 @@ async def test_a_run_is_projected_completely(config: FactoryConfig, database: st
         # Episodes and state changes only: most states don't change in a step.
         changes = await rows(engine, "SELECT payload FROM graph_outbox")
         assert sum(len(p.get("machine_states", [])) for (p,) in changes) < 600 * 10 / 10
-        total = await read(driver, "MATCH (n {run_id: $run}) RETURN count(n) AS n", **at)
+        total = await read(
+            driver,
+            "MATCH (n {run_id: $run}) WHERE n:SimulationRun OR n:MachineState "
+            "OR n:Alert OR n:ControlAction OR n:WorkOrder RETURN count(n) AS n",
+            **at,
+        )
         assert total[0]["n"] < 60
+        assert await count(driver, "SensorReading") == await scalar(
+            engine, "SELECT count(*) FROM readings"
+        )
+        assert await count(driver, "MachineStateHistory") == await scalar(
+            engine, "SELECT count(*) FROM asset_states"
+        )
+        assert await count(driver, "Event") == await scalar(engine, "SELECT count(*) FROM events")
         unscoped = await read(
             driver,
             """MATCH (n) WHERE (n:MachineState OR n:Alert OR n:ControlAction OR n:WorkOrder)
@@ -354,7 +459,8 @@ async def test_an_operators_command_becomes_an_action_but_a_demo_fault_does_not(
         actions = await read(
             driver,
             """MATCH (c:ControlAction)-[:TARGETS]->(m:Machine)
-            RETURN c.command_id AS id, c.origin AS origin, c.action AS action, m.id AS machine""",
+            RETURN c.command_id AS id, c.origin AS origin, c.action AS action, m.id AS machine,
+                   c.reason AS reason""",
         )
         assert actions == [
             {
@@ -362,6 +468,7 @@ async def test_an_operators_command_becomes_an_action_but_a_demo_fault_does_not(
                 "origin": "OPERATOR",
                 "action": "StopAsset",
                 "machine": "CNC-02",
+                "reason": OPERATOR_REASON,  # not a text that reads like a motive
             }
         ]
         everything = str(await dump(driver))
@@ -444,7 +551,9 @@ async def test_the_graph_can_be_rebuilt(config: FactoryConfig, database: str) ->
 
 
 @in_loop
-@pytest.mark.parametrize("damage", ["emptied", "older backup", "other database", "other config"])
+@pytest.mark.parametrize(
+    "damage", ["emptied", "older backup", "old projection schema", "other database", "other config"]
+)
 async def test_a_graph_that_does_not_belong_to_the_database_is_rebuilt(
     config: FactoryConfig, database: str, damage: str
 ) -> None:
@@ -453,10 +562,13 @@ async def test_a_graph_that_does_not_belong_to_the_database_is_rebuilt(
         await project_all(projector)
         good = await dump(driver)
         if damage == "emptied":
-            await read(driver, "MATCH (n) DETACH DELETE n")
+            await clear_graph(driver)
         elif damage == "older backup":
             await read(driver, "MATCH (p:ProjectionMarker) SET p.last_outbox_id = 3")
             await read(driver, "MATCH (a:Alert) DETACH DELETE a")
+        elif damage == "old projection schema":
+            await read(driver, "MATCH (p:ProjectionMarker) REMOVE p.schema_version")
+            await read(driver, "MATCH (v:SensorReading) WITH v LIMIT 1 DETACH DELETE v")
         elif damage == "other database":
             await read(driver, "MATCH (p:ProjectionMarker) SET p.store_id = 'another'")
             await read(driver, "CREATE (:Alert {run_id: 'x', alert_id: 'y', active: true})")
@@ -579,7 +691,7 @@ async def test_a_graph_that_is_being_rebuilt_says_so(
         monkeypatch.setattr(projector_module, "seed", once(real, slow))
         rebuild = None
         if who == "the projector itself":
-            await read(driver, "MATCH (n) DETACH DELETE n")
+            await read(driver, "MATCH (p:ProjectionMarker) DELETE p")
         else:
             another = Projector(driver, Outbox(engine), config)
             rebuild = asyncio.create_task(
@@ -633,7 +745,9 @@ async def test_the_lag_is_shown(config: FactoryConfig, database: str) -> None:
             engine, "SELECT min(sequence) FROM graph_outbox WHERE projected_at IS NULL"
         )
         assert first > 150
-        assert (lagging.projected_sequence, lagging.lag_steps) == (first - 1, 350 - first + 1)
+        # Quiet steps now carry readings and metrics, so the clock may advance only when the
+        # projector has actually copied them.
+        assert (lagging.projected_sequence, lagging.lag_steps) == (150, 200)
         assert lagging.lag_wall_s > 0
 
 

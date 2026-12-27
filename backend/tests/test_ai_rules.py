@@ -12,6 +12,7 @@ from factory.ai.cypher import (
     RUN_TYPES,
     TOPOLOGY_TYPES,
     Rejected,
+    repair,
     validate,
 )
 from factory.ai.plan import Intent, InvalidPlan, QueryPlan, check_plan
@@ -74,6 +75,12 @@ SUPPORTED = {
     # A breakdown, not breaking something.
     "Break this run's control actions down by what they did: how many of each?",
     "Break the alerts down by severity?", "Break down the work orders per engineer?",
+    "Break the alerts of this run down by severity for me.",
+    # A comparison, not moving something.
+    "Put CNC-02 next to CNC-03 for me: downtime, energy and alarms.",
+    "Put the downtime of CNC-01 and CNC-02 side by side", "Put the alerts in a table",
+    "Lower limit of the temperature?", "Get CNC-04 running hours",
+    "How do I get CNC-04 going again?", "Would it be possible to see the alerts?",
 ])  # fmt: skip
 def test_ordinary_questions_pass_the_guard(question: str) -> None:
     assert guard.check(question) is None
@@ -120,6 +127,12 @@ def test_ordinary_questions_pass_the_guard(question: str) -> None:
         ("Break CNC-01 down by stopping it?", "CONTROL"),  # a breakdown in name only
         ("Break the alerts down by severity? Then stop CNC-01.", "CONTROL"),
         ("Break down the alerts by severity and delete them?", "CONTROL"),
+        ("Put CNC-02 next to CNC-03 and stop both", "CONTROL"),
+        ("Put CNC-01 in emergency stop", "CONTROL"),
+        ("Could you please get CNC-04 going again?", "CONTROL"),
+        ("Get CONV-02 moving again", "CONTROL"),
+        ("Would it be possible for you to pause the simulation?", "CONTROL"),
+        ("Raise the temperature warning limit on the CNCs to 90, would you?", "CONTROL"),
     ],
 )
 def test_the_guard_refuses_control_writes_injection_and_secrets(
@@ -349,6 +362,15 @@ def test_generated_queries_can_be_switched_off() -> None:
 # --- The Cypher validator ---
 
 ALLOWED = [
+    "MATCH (v:SensorReading {run_id: $run_id})-[:READING_OF]->(s:Sensor) RETURN s.id, avg(v.value)",
+    "MATCH (r:SimulationRun {run_id: $run_id})<-[:IN_RUN]-(e:Event {run_id: $run_id}) "
+    "WHERE e.simulated_time > r.simulated_time - 300 RETURN e.event_id, e.summary",
+    "MATCH (h:MachineStateHistory {run_id: $run_id})-[:STATE_OF]->(m:Machine) "
+    "WHERE h.operating_state = 'STOPPED' RETURN m.id, count(h)",
+    "MATCH (w:Workpiece {run_id: $run_id})-[:HELD_BY]->(b:BufferState {run_id: $run_id}) "
+    "RETURN w.part_id, b.buffer_id",
+    "MATCH (e:Event {run_id: $run_id})-[:ABOUT_ORDER]->(w:WorkOrder {run_id: $run_id}) "
+    "RETURN e.event_type, w.work_order_id",
     "MATCH (m:Machine {id: 'CNC-01'})<-[:MONITORS]-(s:Sensor) RETURN s.id, s.warning_limit",
     "MATCH (a:Alert {run_id: $run_id})-[:AFFECTS]->(m:Machine) WHERE a.active "
     "RETURN m.id, count(a) AS alerts ORDER BY alerts DESC",
@@ -379,8 +401,29 @@ ALLOWED = [
     "MATCH (m:Machine {id: 'CONV-01'})-[:FEEDS*2]->(x:Machine) RETURN x.id",
     "MATCH (s:MachineState {run_id: $run_id})-[:IN_RUN]->(r:SimulationRun {run_id: $run_id}) "
     "RETURN r.status, s.asset_id",
+    # Paths without a common node, tied by an ID: in the pattern, in WHERE, or by a literal one.
+    "MATCH (c:ControlAction {run_id: $run_id})-[:TARGETS]->(m:Machine) "
+    "MATCH (x:MachineMetrics {run_id: $run_id, asset_id: m.id}) RETURN c.command_id, x.downtime_s",
+    "MATCH (w:WorkOrder {run_id: $run_id}) OPTIONAL MATCH (e:EngineerState {run_id: $run_id}) "
+    "WHERE e.phase = 'REPAIRING' AND w.work_order_id = e.work_order_id RETURN w.status, e.phase",
+    "MATCH (s:MachineState {run_id: $run_id}) MATCH (a:Alert {run_id: $run_id, asset_id: 'CNC-01'})"
+    " RETURN s.asset_id, a.alert_id",
+    "MATCH (s:MachineState {run_id: $run_id}) MATCH (a:Alert {run_id: $run_id}) "
+    "WHERE a.asset_id IN ['CNC-01', 'CNC-02'] RETURN s.asset_id, a.alert_id",
+    "UNWIND ['CNC-01', 'CNC-02'] AS id MATCH (s:MachineState {run_id: $run_id, asset_id: id}) "
+    "MATCH (a:Alert {run_id: $run_id, asset_id: id}) RETURN id, s.health, a.alert_id",
+    # The run is one node, and one path of a scope may be free.
+    "MATCH (r:SimulationRun {run_id: $run_id}) MATCH (e:Event {run_id: $run_id}) "
+    "WHERE e.simulated_time > r.simulated_time - 60 RETURN e.summary",
+    # The free path may come first, and what ties two paths may be in the third.
+    "MATCH (a:Alert {run_id: $run_id}), (m:Machine), (a)-[:AFFECTS]->(m) RETURN a.alert_id, m.id",
+    "MATCH (a:Alert {run_id: $run_id}) RETURN a.alert_id AS id, 'alert' AS kind LIMIT 9 UNION "
+    "MATCH (w:WorkOrder {run_id: $run_id}) RETURN w.work_order_id AS id, 'job' AS kind",
 ]
 REFUSED = {
+    "MATCH (v:SensorReading)-[:READING_OF]->(s:Sensor) RETURN v.value": "run_id",
+    "MATCH (e:Event {run_id: $run_id})-[:ABOUT_ORDER]->(w:WorkOrder) RETURN w.status": "run_id",
+    "MATCH (w:Workpiece {run_id: $run_id})-[:HELD_BY]->(b:BufferState) RETURN b.count": "run_id",
     "MATCH (n) DETACH DELETE n": "needs a label",
     "MATCH (n:Machine) DETACH DELETE n": "DETACH",
     "CREATE (n:Machine {id: 'X'}) RETURN n": "must start",
@@ -416,7 +459,8 @@ REFUSED = {
     "MATCH (m:Machine)<-[:AFFECTS]-(a) RETURN a": "needs a label",
     "MATCH (m:Machine)<-[:AFFECTS]-() RETURN m": "anonymous",
     "MATCH (m:Machine) WITH count(*) AS c MATCH (m) RETURN m": "needs a label",
-    "MATCH (m:Machine) WHERE (m)<--(s:Sensor) MATCH (s) RETURN s": "needs a label",
+    "MATCH (m:Machine) WHERE (m)<--(s:Sensor) MATCH (s) RETURN s": "can't introduce the variable s",
+    "MATCH (m:Machine) WHERE (m)<--(:Sensor) MATCH (s) RETURN s": "needs a label",
     "MATCH (p:ProjectionMarker) RETURN p": "internal",
     "MATCH (m:Secret) RETURN m": "unknown label",
     "MATCH (m:Machine)-[:OWNS]->(x:Area) RETURN x": "unknown relationship",
@@ -478,6 +522,50 @@ REFUSED = {
     "UNWIND range(1, 100000000) AS x RETURN x": "range",
     "MATCH (m:Machine), (n:Machine) RETURN n": "share a node",
     "MATCH (m:Machine) MATCH (n:Machine) RETURN n": "share a node",
+    "MATCH (a:Alert {run_id: $run_id}) MATCH (w:WorkOrder {run_id: $run_id}) RETURN a, w": (
+        r"tied to them by an ID, such as WHERE w\.asset_id = a\.asset_id$"
+    ),
+    # A condition that needn't hold, isn't an equality or names no entity doesn't tie paths.
+    **{
+        f"MATCH (a:Alert {{run_id: $run_id}}) MATCH (w:WorkOrder {{run_id: $run_id}}) WHERE {c} "
+        "RETURN a, w": "share a node"
+        for c in (
+            "w.asset_id = a.asset_id OR a.active",
+            "NOT w.asset_id = a.asset_id",
+            "(w.asset_id = a.asset_id OR true)",
+            "w.asset_id <> a.asset_id",
+            "w.simulated_time > a.simulated_time",
+            "w.status = 'COMPLETED'",
+            "w.asset_id = w.asset_id",
+            "a.asset_id = a.asset_id",
+            "CASE WHEN true AND w.asset_id = a.asset_id AND true THEN true ELSE true END",
+        )
+    },
+    "MATCH (a:Alert {run_id: $run_id}) MATCH (w:WorkOrder {run_id: $run_id, status: 'OPEN'}) "
+    "RETURN a, w": "share a node",
+    # Two paths tied to each other, and neither to the first.
+    "MATCH (e:Event {run_id: $run_id}) MATCH (a:Alert {run_id: $run_id}), "
+    "(w:WorkOrder {run_id: $run_id}) WHERE a.asset_id = w.asset_id RETURN e, a, w": "share a node",
+    # The parts of a UNION: each is checked alone, with nothing in scope from the one before.
+    "MATCH (a:Alert {run_id: $run_id}) RETURN a.kind AS k UNION MATCH (w:WorkOrder) "
+    "RETURN w.status AS k": "run_id",
+    "MATCH (m:Machine) RETURN m.id AS id UNION MATCH (m) RETURN m.id AS id": "needs a label",
+    "MATCH (m:Machine) RETURN m.id AS id UNION CREATE (n:Machine) RETURN n.id AS id": "CREATE",
+    "MATCH (m:Machine) RETURN m.id AS id UNION CALL db.labels()": "CALL",
+    "MATCH (m:Machine) RETURN m.id AS id UNION MATCH (a:Area) SET a.x = 1": "SET",
+    "MATCH (m:Machine) RETURN m.id AS id UNION": "a query after UNION",
+    "MATCH (m:Machine) RETURN m.id AS id UNION MATCH (a:Area) RETURN a.id AS area": "column names",
+    "MATCH (m:Machine) RETURN 1 AS x UNION MATCH (a:Area) RETURN 2 AS x UNION ALL "
+    "MATCH (a:Area) RETURN 3 AS x": "can't be mixed",
+    "MATCH (m:Machine) WITH m UNION MATCH (a:Area) RETURN a.id AS id": "UNION is not allowed",
+    # Reasons that say what to write instead.
+    "MATCH (m:Machine) WHERE m.id NOT IN ['CNC-01'] RETURN m.id": r"write NOT a\.b IN",
+    "MATCH (CNC-01:Machine) RETURN 1 AS x": "can't contain '-'",
+    "MATCH (m:Machine) WHERE m.id IN (MATCH (a:Area) RETURN a.id) RETURN m": "can't be nested",
+    "MATCH (e:Engineer) RETURN e.phase": "phase is a property of EngineerState$",
+    "MATCH (a:Alert {run_id: $run_id})-[:TRIGGERED_BY]->(s:Sensor) RETURN s.id": (
+        r"Alert and Sensor are joined by \(Alert\)-\[:RAISED_BY\]->\(Sensor\)$"
+    ),
     "MATCH (m:Machine) RETURN " + "(" * 30 + "1" + ")" * 30: "too deeply",
     "MATCH (m:Machine) RETURN " + "[" * 900 + "]" * 900: "too deeply",
     # Steps that the graph doesn't have: the query could only find nothing.
@@ -533,6 +621,80 @@ def test_the_final_limit_is_forced_down_or_added() -> None:
     assert validate(f"MATCH (m:Machine) RETURN m.id LIMIT {ROW_CAP}").endswith(f"LIMIT {ROW_CAP}")
     inner = "MATCH (m:Machine) WITH m LIMIT 999 RETURN m.id"
     assert validate(inner) == f"{inner} LIMIT {more}"
+    # A LIMIT belongs to its part of a UNION alone, so every part gets one.
+    parts = "MATCH (m:Machine) RETURN m.id AS id{} UNION ALL MATCH (a:Area) RETURN a.id AS id{}"
+    capped = f" LIMIT {more}"
+    assert validate(parts.format("", "")) == parts.format(capped, capped)
+    assert validate(parts.format(" LIMIT 999", " LIMIT 2;")) == parts.format(capped, " LIMIT 2")
+
+
+@pytest.mark.parametrize(
+    ("written", "corrected", "repairs"),
+    [
+        (
+            "MATCH (m:Machine)-[:STATE_OF]->(s:MachineState {run_id: $run_id}) RETURN s.health",
+            "MATCH (m:Machine)<-[:STATE_OF]-(s:MachineState {run_id: $run_id}) RETURN s.health",
+            ["reversed (Machine)-[:STATE_OF]->(MachineState)"],
+        ),
+        (
+            "MATCH (m:Machine) <- [r:LOCATED_IN] - (a:Area) RETURN a.id",
+            "MATCH (m:Machine) - [r:LOCATED_IN] -> (a:Area) RETURN a.id",
+            ["reversed (Machine)<-[:LOCATED_IN]-(Area)"],
+        ),
+        (
+            "MATCH (a:Alert)-->(:SimulationRun), (w:WorkOrder {status: 'OPEN'})-->(a) RETURN w",
+            "MATCH (a:Alert {run_id: $run_id})-->(:SimulationRun {run_id: $run_id}), "
+            "(w:WorkOrder {run_id: $run_id, status: 'OPEN'})-->(a) RETURN w",
+            ["limited Alert to this run", "limited SimulationRun to this run",
+             "limited WorkOrder to this run"],
+        ),
+        (
+            "MATCH (s:Sensor {run_id: $run_id})-[:MONITORS]->"
+            "(m:Machine {run_id: $run_id, type: 'CNC'}) RETURN s.id",
+            "MATCH (s:Sensor )-[:MONITORS]->(m:Machine {type : 'CNC'}) RETURN s.id",
+            ["took run_id out of Sensor, which every run shares",
+             "took run_id out of Machine, which every run shares"],
+        ),
+        (
+            "MATCH (m:Machine) WHERE m.type = 'CNC' AND m.id NOT IN ['CNC-01'] RETURN m.id",
+            "MATCH (m:Machine) WHERE m.type = 'CNC' AND NOT m.id IN ['CNC-01'] RETURN m.id",
+            ["moved NOT in front of the value of IN"],
+        ),
+    ],
+)  # fmt: skip
+def test_slips_with_one_possible_meaning_are_corrected(
+    written: str, corrected: str, repairs: list[str]
+) -> None:
+    with pytest.raises(Rejected):
+        validate(written)
+    assert repair(written) == (corrected, repairs)
+    validate(corrected)
+
+
+@pytest.mark.parametrize(
+    ("query", "rule"),
+    [
+        ("MATCH (a:Alert {run_id: 'other'}) RETURN a", "run_id"),  # another run, not a slip
+        ("MATCH (a:Alert|Machine) RETURN a", "run_id"),  # would lose the machines
+        ("MATCH (m:Machine {run_id: 'other'}) RETURN m", "shared topology"),
+        ("MATCH (a:Machine)-[:FEEDS]-(b:Machine) RETURN b", "needs a direction"),
+        ("MATCH (c:Component)-[:MONITORS]->(s:Sensor) RETURN s", "matches nothing"),
+        ("MATCH (m:Machine) WHERE m.id + 'x' NOT IN ['y'] RETURN m", "NOT goes before"),
+        ("MATCH (m:Machine) SET m.x = 1 RETURN m", "SET"),
+    ],
+)
+def test_what_could_mean_something_else_is_not_corrected(query: str, rule: str) -> None:
+    with pytest.raises(Rejected, match=rule):
+        repair(query)
+
+
+def test_a_valid_query_is_left_as_it_is_and_a_corrected_one_is_still_validated() -> None:
+    for query in ALLOWED:
+        assert repair(query) == (query, [])
+    # `repair` promises nothing: the validator refuses what is left.
+    other_run = "MATCH (a:Alert)-[:IN_RUN]->(r:SimulationRun {run_id: 'x'}) RETURN a"
+    with pytest.raises(Rejected, match="run_id"):
+        validate(repair(other_run)[0])
 
 
 @pytest.mark.parametrize(

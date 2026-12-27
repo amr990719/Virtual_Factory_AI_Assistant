@@ -4,11 +4,11 @@ From `backend/`, with the test databases running and no tests using them:
 
     uv run python ../eval/cypher_fuzz.py --queries 40000 --seed 1
 
-It mutates the queries of `tests/test_ai_rules.py`, keeps those that `validate` accepts, and
-runs them for one run on a graph where every value of the other runs is marked. A mark in a
-result is a leak. A plan that isn't read-only, or that loads a file or calls a procedure, is an
-escape. A row with more values than the validator promises, or a query that outlasts its timeout,
-is unbounded. Exits with 1 if it finds any.
+It mutates the queries of `tests/test_ai_rules.py`, keeps those that `validate` accepts, as they
+are or after `repair`, and runs them for one run on a graph where every value of the other runs is
+marked. A mark in a result is a leak. A plan that isn't read-only, or that loads a file or calls a
+procedure, is an escape. A row with more values than the validator promises, or a query that
+outlasts its timeout, is unbounded. Exits with 1 if it finds any.
 """
 
 import argparse
@@ -28,7 +28,7 @@ from sqlalchemy import make_url, text
 
 import ai_fixture
 from ai_evaluation import NEO4J, NEO4J_AUTH, POSTGRES
-from factory.ai.cypher import MAX_WORK, Rejected, jsonable, tokenise, validate
+from factory.ai.cypher import MAX_WORK, Rejected, jsonable, repair, tokenise, validate
 from factory.domain.config import load_config
 from factory.persistence.engine import create_engine
 from factory.persistence.migrate import migrate
@@ -45,7 +45,13 @@ PIECES = str.split(
     "(s:MachineState) (a:Alert) (r:SimulationRun) (a:Alert|Machine) (m:Machine) (s:!Machine) (s:%) "
     "(s:MachineState&Machine) Alert Machine MachineState run_id $run_id {run_id:$run_id} "
     "{run_id:$run_id+''} startNode(r) endNode(r) nodes(p) p= max( head( properties( labels( "
-    "all(x s a m n r p x x.run_id a.message s.run_id s.health"
+    "all(x s a m n r p x x.run_id a.message s.run_id s.health "
+    "SensorReading MachineStateHistory MachineMetrics Event Workpiece BufferState EngineerState "
+    "(v:SensorReading) (e:Event) (h:MachineStateHistory) (w:Workpiece) (b:BufferState) "
+    "-[:READING_OF]- -[:ABOUT_ORDER]- -[:HELD_BY]- v.value e.summary h.downtime_s "
+    "UNION UNION {asset_id:m.id} {run_id:$run_id,asset_id:'CNC-01'} s.asset_id=a.asset_id "
+    "<-[:STATE_OF]- -[:STATE_OF]-> (:MachineState) (w:WorkOrder) {asset_id:'CNC-01'} "
+    "(m:Machine{run_id:$run_id})"
 )
 
 
@@ -101,16 +107,23 @@ async def fuzz(queries: int, seed: int) -> bool:
     bad: list[str] = []
     try:
         await migrate(engine)
-        await driver.execute_query("MATCH (n) DETACH DELETE n")
+        await ai_fixture.clear_graph(driver)
         runs = await ai_fixture.build(load_config(), engine, driver)
         mine = runs["stopped"]
         others = [r for r in runs.values() if r != mine]
-        await driver.execute_query(
-            "MATCH (n) WHERE n.run_id IS NOT NULL AND n.run_id <> $run_id "
-            "UNWIND keys(n) AS k WITH n, k WHERE k <> 'run_id' SET n[k] = $mark + elementId(n)",
-            run_id=mine,
-            mark=MARK,
-        )
+        # Mark the other runs in bounded transactions. The expanded graph contains retained
+        # histories, so marking every property at once can exhaust Neo4j's transaction memory.
+        while True:
+            marked, _, _ = await driver.execute_query(
+                "MATCH (n) WHERE n.run_id IS NOT NULL AND n.run_id <> $run_id "
+                "AND n.fuzz_marked IS NULL WITH n LIMIT 1000 SET n.fuzz_marked = true "
+                "WITH n UNWIND keys(n) AS k WITH n, k WHERE NOT k IN ['run_id','fuzz_marked'] "
+                "SET n[k] = $mark + elementId(n) RETURN count(DISTINCT n) AS marked",
+                run_id=mine,
+                mark=MARK,
+            )
+            if marked[0]["marked"] == 0:
+                break
         rng = random.Random(seed)
         kept: list[str] = []
         for _ in range(queries):
@@ -118,8 +131,12 @@ async def fuzz(queries: int, seed: int) -> bool:
             try:
                 checked = validate(query)
             except Rejected:
-                count["rejected"] += 1
-                continue
+                try:
+                    checked = validate(repair(query)[0])
+                except Rejected:
+                    count["rejected"] += 1
+                    continue
+                count["accepted after repair"] += 1
             count["accepted"] += 1
             began, largest = time.monotonic(), 0
             async with driver.session(default_access_mode="READ") as session:

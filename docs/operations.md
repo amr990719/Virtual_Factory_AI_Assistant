@@ -95,7 +95,7 @@ Compose reads `deployment/.env`. Without Compose, the backend reads the variable
 | Readings, asset states, snapshots | The last 14 400 steps (4 simulated hours) of the 5 newest runs, checked every minute |
 | Run summaries, events, commands, work orders, graph outbox | Forever |
 
-A step takes about 7 KB, so the raw data stays around 500 MB. The outbox must be complete, because the graph is rebuilt from it.
+A step takes about 7 KB in PostgreSQL, so its retained raw data stays around 500 MB. Neo4j mirrors the retained readings and machine history, with run/sequence and time indexes. With the current configuration the default retention covers up to 1.44 million reading records and 720,000 machine-history records. Their graph storage and rebuild time depend on the retained volume. Final run summaries, the durable causal outbox and recorded events remain available after raw telemetry is removed.
 
 ## Logs
 

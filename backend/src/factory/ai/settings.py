@@ -15,7 +15,7 @@ class AiSettings(BaseSettings):
         str_strip_whitespace=True,  # "AI_MODEL= name" in a .env file
     )
 
-    # demo: the deterministic router. llm: a model plans, the demo router is the fallback.
+    # demo: the deterministic router. llm: a model plans, with fallback if templates are allowed.
     mode: Literal["demo", "llm", "off"] = "demo"
 
     # Any endpoint that speaks the OpenAI chat completions API, such as Ollama's /v1.
@@ -31,10 +31,15 @@ class AiSettings(BaseSettings):
     # json_schema: strict structured output. json_object: JSON mode. none: the prompt only.
     structured_output: Literal["json_schema", "json_object", "none"] = "json_schema"
     allow_generated_cypher: bool = True
+    allow_templates: bool = True
 
     # For everyone together, in both modes: each question costs database reads.
     max_questions_per_minute: int = Field(default=60, ge=1, le=6000)
     max_concurrent: int = Field(default=4, ge=1, le=64)
+
+    # Cypher-only mode: into how many tasks the manager may divide a question. Each has its own
+    # query, and the queries are written at the same time. 1: never, which saves one request.
+    max_tasks: int = Field(default=3, ge=1, le=5)
 
     # Optional least-privilege credentials for generated queries. Neo4j Community has no roles.
     neo4j_user: str | None = None

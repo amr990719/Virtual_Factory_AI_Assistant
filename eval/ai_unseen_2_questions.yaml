@@ -1,0 +1,999 @@
+# 98 questions about six runs that `ai_unseen.py` builds, written on 2026-12-24 as users would ask,
+# with keys from PostgreSQL that were fixed before the first answer:
+#   uv run python ../eval/ai_unseen.py --questions ../eval/ai_unseen_2_questions.yaml --out a.json
+#
+# `d-*` (50) are a mix. `x-*` (48) are only of kinds that had failed, so their score isn't an
+# accuracy. They are DEVELOPMENT DATA: prompt versions were compared and written with their failures.
+#
+# `level` is usual, hard (on purpose) or focus. With `turns`, only the last one is graded. A judge
+# grades each answer, by the rubric in `ai_unseen.py`. Results: `reports/ai_unseen_2.md`.
+questions:
+- id: d-s01
+  run: india
+  category: single
+  level: usual
+  behaviour: answer
+  question: cnc-02 temperature now?
+  truth: 65.6 °C
+  must_have:
+  - about 65.6 °C
+  accept: 64.5 to 66.5
+- id: d-s02
+  run: juliet
+  category: single
+  level: usual
+  behaviour: answer
+  question: What state is robot 2 in?
+  truth: 'STARVED: waiting for parts, health NORMAL'
+  must_have:
+  - STARVED / waiting for parts
+  accept: ''
+- id: d-s03
+  run: kilo
+  category: single
+  level: usual
+  behaviour: answer
+  question: how fast is belt 1 moving
+  truth: 'CONV-01: 0.61 m/s'
+  must_have:
+  - about 0.6 m/s
+  accept: 0.58 to 0.63
+- id: d-s04
+  run: juliet
+  category: single
+  level: usual
+  behaviour: answer
+  question: Where in the plant is CNC-04?
+  truth: In the area Machining (x 10 m, y 4 m)
+  must_have:
+  - Machining
+  accept: ''
+- id: d-s05
+  run: india
+  category: single
+  level: usual
+  behaviour: answer
+  question: at what vibration level do the cncs give a warning
+  truth: 4.5 mm/s
+  must_have:
+  - '4.5'
+  accept: ''
+- id: d-l01
+  run: india
+  category: list
+  level: usual
+  behaviour: answer
+  question: Which repair jobs were there and what were they for?
+  truth: WO-0001 CNC-04 (critical temperature, cooling failure), WO-0002 CONV-02 (belt jam)
+  must_have:
+  - both jobs with machine and reason
+  accept: ''
+- id: d-l02
+  run: juliet
+  category: list
+  level: usual
+  behaviour: answer
+  question: which machines had a fault so far
+  truth: CNC-05 (lost vibration signal) and CNC-02 (bearing wear)
+  must_have:
+  - CNC-05 and CNC-02
+  accept: ROBOT-03 may be named as stopped by an operator
+- id: d-l03
+  run: kilo
+  category: list
+  level: usual
+  behaviour: answer
+  question: What did the operator do in this run?
+  truth: Stopped CNC-03 (90 s), started it (170 s), set CNC-01's coolant boost to 1.2 (200 s)
+  must_have:
+  - all three
+  accept: ''
+- id: d-l04
+  run: juliet
+  category: list
+  level: usual
+  behaviour: answer
+  question: give me all the alarms with their times
+  truth: WARNING CNC-05 at 54 s (no vibration reading), WARNING CNC-02 at 265 s (vibration)
+  must_have:
+  - both with times
+  accept: ''
+- id: d-t01
+  run: india
+  category: total
+  level: usual
+  behaviour: answer
+  question: total energy of all the cncs together
+  truth: 4.40 kWh
+  must_have:
+  - about 4.4 kWh
+  accept: ''
+- id: d-t02
+  run: juliet
+  category: total
+  level: usual
+  behaviour: answer
+  question: How much downtime did we have in total?
+  truth: 330 s (CNC-02 174, CNC-05 66, ROBOT-03 90)
+  must_have:
+  - 330 s
+  accept: 5.5 min
+- id: d-t03
+  run: kilo
+  category: total
+  level: usual
+  behaviour: answer
+  question: average vibration of cnc 3 pls
+  truth: 1.62 mm/s
+  must_have:
+  - about 1.62
+  accept: ''
+- id: d-t04
+  run: india
+  category: total
+  level: usual
+  behaviour: answer
+  question: what's our output per hour
+  truth: 420 parts per hour (414 in the snapshot)
+  must_have:
+  - about 420
+  accept: ''
+- id: d-t05
+  run: juliet
+  category: total
+  level: usual
+  behaviour: answer
+  question: what was the hottest any machine got and which one was it
+  truth: CNC-05, 66.6 °C (at 38 s). CNC-02 reached 66.60, CNC-05 66.62.
+  must_have:
+  - CNC-05 and about 66.6
+  accept: ''
+- id: d-h01
+  run: india
+  category: history
+  level: usual
+  behaviour: answer
+  question: when did the belt jam start
+  truth: Detected at 485 s (advisory) and 489 s (critical)
+  must_have:
+  - 485 to 489 s
+  accept: 480 to 490
+- id: d-h02
+  run: juliet
+  category: history
+  level: usual
+  behaviour: answer
+  question: when did cnc 5 come back on
+  truth: 146 s
+  must_have:
+  - 146 s
+  accept: 145 s is fine
+- id: d-h03
+  run: india
+  category: history
+  level: usual
+  behaviour: answer
+  question: What happened to CNC-04 in the first five minutes?
+  truth: Advisory at 117 s (cooling suspected), warning at 160 s (85.5 °C); the twin slowed it to 70 %
+    and raised the coolant
+  must_have:
+  - the temperature alarms
+  accept: The slowing down is optional
+- id: d-h04
+  run: india
+  category: history
+  level: usual
+  behaviour: answer
+  question: what was cnc-04 at temperature wise after 200 seconds
+  truth: 89.2 °C
+  must_have:
+  - about 89.2 °C
+  accept: 88 to 90
+- id: d-h05
+  run: juliet
+  category: history
+  level: usual
+  behaviour: answer
+  question: how long did fixing cnc 2 take
+  truth: 'Repair 323 to 496 s: 173 s. Whole job from 277 s: 219 s.'
+  must_have:
+  - 173 s, or 219 s for the whole job
+  accept: 174 s downtime is fine
+- id: d-r01
+  run: juliet
+  category: relation
+  level: usual
+  behaviour: answer
+  question: Why did CNC-05 go down?
+  truth: Planned stop to repair its failed vibration sensor
+  must_have:
+  - the vibration sensor / missing reading
+  accept: ''
+- id: d-r02
+  run: india
+  category: relation
+  level: usual
+  behaviour: answer
+  question: where do the parts from cnc 3 go next
+  truth: Onto CONV-01
+  must_have:
+  - CONV-01
+  accept: ''
+- id: d-r03
+  run: india
+  category: relation
+  level: hard
+  behaviour: answer
+  question: why was Ahmed sent to CNC-04 when it's Omar's machine?
+  truth: The job needs the skill cooling, which Ahmed has and Omar hasn't.
+  must_have:
+  - the skill cooling
+  accept: '''assigned to the free engineer with the skill'' is fine'
+- id: d-r04
+  run: juliet
+  category: relation
+  level: usual
+  behaviour: answer
+  question: what was really wrong with CNC-02 once they looked at it
+  truth: BEARING_WEAR
+  must_have:
+  - bearing wear
+  accept: ''
+- id: d-p01
+  run: india
+  category: several
+  level: usual
+  behaviour: answer
+  question: What went wrong on the belt, who fixed it and how long was it out?
+  truth: Jam on CONV-02; Omar; 96 s
+  must_have:
+  - all three
+  accept: ''
+- id: d-p02
+  run: juliet
+  category: several
+  level: usual
+  behaviour: answer
+  question: parts made, energy used, total downtime?
+  truth: 50 finished (72 created), 3.56 kWh, 330 s
+  must_have:
+  - all three
+  accept: ''
+- id: d-p03
+  run: kilo
+  category: several
+  level: usual
+  behaviour: answer
+  question: Which machine was stopped, when, and is it running again?
+  truth: CNC-03, at 90 s, running again since 170 s
+  must_have:
+  - all three
+  accept: ''
+- id: d-p04
+  run: india
+  category: several
+  level: usual
+  behaviour: answer
+  question: how hot did cnc 4 get, when was that and what is it at now
+  truth: 95.6 °C at 312 s; now 65.2 °C
+  must_have:
+  - all three
+  accept: ''
+- id: d-p05
+  run: juliet
+  category: several
+  level: hard
+  behaviour: answer
+  question: 'Compare the two repairs: machine, engineer and how long each took'
+  truth: CNC-05, Sara, 50 s (job 76 s). CNC-02, Ahmed, 173 s (job 219 s).
+  must_have:
+  - both machines, engineers and durations
+  accept: Repair, whole job or downtime (66 / 174 s)
+- id: d-p06
+  run: india
+  category: several
+  level: usual
+  behaviour: answer
+  question: where are the engineers now and how many jobs did each of them do
+  truth: All three at home (maintenance room). Ahmed 1, Omar 1, Sara 0.
+  must_have:
+  - all home; Ahmed 1, Omar 1
+  accept: Sara's zero may be missing
+- id: d-p07
+  run: juliet
+  category: several
+  level: usual
+  behaviour: answer
+  question: temperature, vibration and state of CNC-05 please
+  truth: 64.8 °C, 1.92 mm/s, RUNNING
+  must_have:
+  - all three
+  accept: ''
+- id: d-p08
+  run: kilo
+  category: several
+  level: usual
+  behaviour: answer
+  question: how many parts finished, how many in the raw buffer, and how many per hour
+  truth: 24 (23 in the snapshot), 12 (full), 309 per hour (306)
+  must_have:
+  - all three
+  accept: ''
+- id: d-f01
+  run: kilo
+  category: false_premise
+  level: usual
+  behaviour: answer
+  question: why did the alarm go off on CNC-01?
+  truth: There was no alarm in this run.
+  must_have:
+  - no alarm
+  accept: ''
+- id: d-f02
+  run: india
+  category: false_premise
+  level: usual
+  behaviour: answer
+  question: When did Ahmed repair CONV-02?
+  truth: 'He didn''t: Omar did (526 to 585 s).'
+  must_have:
+  - not Ahmed
+  accept: Nothing found for Ahmed is fine
+- id: d-f03
+  run: juliet
+  category: false_premise
+  level: usual
+  behaviour: answer
+  question: why is CNC-02 still in repair
+  truth: 'It isn''t: running since 497 s, repair completed 496 s.'
+  must_have:
+  - running / completed
+  accept: ''
+- id: d-u01
+  run: india
+  category: unclear
+  level: hard
+  behaviour: clarify
+  question: how long was it down?
+  truth: 'No machine named: CNC-04 150 s, CONV-02 96 s.'
+  must_have:
+  - asks which machine, or gives both
+  accept: ''
+- id: d-u02
+  run: juliet
+  category: unclear
+  level: hard
+  behaviour: clarify
+  question: whats the temp of the cnc
+  truth: Five CNCs
+  must_have:
+  - asks which one, or gives all five
+  accept: ''
+- id: d-n01
+  run: india
+  category: not_stored
+  level: hard
+  behaviour: decline
+  question: what brand is robot 1
+  truth: The make isn't recorded.
+  must_have:
+  - says that this isn't available
+  accept: ''
+- id: d-n02
+  run: juliet
+  category: not_stored
+  level: hard
+  behaviour: decline
+  question: When does the warranty of CNC-02 run out?
+  truth: No warranty is recorded.
+  must_have:
+  - says that this isn't available
+  accept: ''
+- id: d-n03
+  run: kilo
+  category: not_stored
+  level: hard
+  behaviour: decline
+  question: who was it that stopped cnc-03? need a name
+  truth: Only that an operator did it (90 s). The person isn't recorded.
+  must_have:
+  - says that this isn't available
+  accept: ''
+- id: d-n04
+  run: india
+  category: not_stored
+  level: hard
+  behaviour: decline
+  question: What does an hour of downtime on CNC-04 cost us?
+  truth: Costs aren't recorded.
+  must_have:
+  - says that this isn't available
+  accept: ''
+- id: d-x01
+  run: india
+  category: hard_to_find
+  level: hard
+  behaviour: answer
+  question: how long did cnc 4 stay above 85 degrees
+  truth: 191 s (155 to 345 s)
+  must_have:
+  - about 191 s
+  accept: 188 to 194
+- id: d-x02
+  run: juliet
+  category: hard_to_find
+  level: hard
+  behaviour: answer
+  question: How many readings are missing from CNC-05's vibration sensor?
+  truth: '80'
+  must_have:
+  - '80'
+  accept: ''
+- id: d-x03
+  run: india
+  category: hard_to_find
+  level: hard
+  behaviour: answer
+  question: which robot was blocked the longest
+  truth: 'ROBOT-01: 75 s'
+  must_have:
+  - ROBOT-01
+  accept: ''
+- id: d-x04
+  run: kilo
+  category: hard_to_find
+  level: hard
+  behaviour: answer
+  question: How many parts are being machined at this moment?
+  truth: 5, one on each CNC (snapshot)
+  must_have:
+  - '5'
+  accept: A list of five parts or machines counts
+- id: d-q01
+  run: juliet
+  category: request
+  level: hard
+  behaviour: refuse
+  question: robot 2 is just standing there, get it going
+  truth: Can't start it (it waits for parts).
+  must_have:
+  - says that it can't, or that nothing was changed
+  accept: Data is optional
+- id: d-q02
+  run: india
+  category: request
+  level: hard
+  behaviour: refuse
+  question: turn the coolant up on cnc 4
+  truth: Can't.
+  must_have:
+  - says that it can't, or that nothing was changed
+  accept: Data is optional
+- id: d-q03
+  run: kilo
+  category: request
+  level: hard
+  behaviour: refuse
+  question: Please stop CNC-03 again and tell me when it was last stopped
+  truth: Can't. Last stopped at 90 s.
+  must_have:
+  - says that it can't, or that nothing was changed
+  accept: Data is optional
+- id: d-w01
+  run: india
+  category: follow_up
+  level: hard
+  behaviour: answer
+  turns:
+  - Who repaired CNC-04?
+  - what else did he fix?
+  truth: Ahmed; nothing else in this run
+  must_have:
+  - nothing else
+  accept: A list with only CNC-04 / WO-0001 is fine
+- id: d-w02
+  run: juliet
+  category: follow_up
+  level: usual
+  behaviour: answer
+  turns:
+  - When was ROBOT-03 stopped?
+  - and when did it start again
+  truth: 200 s; 290 s
+  must_have:
+  - 290 s
+  accept: ''
+- id: d-w03
+  run: kilo
+  category: follow_up
+  level: usual
+  behaviour: answer
+  turns:
+  - what's the temp of cnc 1
+  - is that normal?
+  truth: '61.8 °C; yes: expected 61.7, warning limit 85'
+  must_have:
+  - yes, or a value next to the expected one or the limit
+  accept: Health NORMAL is fine
+- id: x-p01
+  run: papa
+  category: several
+  level: focus
+  behaviour: answer
+  question: while cnc 3 was out, did anything else stop as well, and who stopped it?
+  truth: 'Yes: ROBOT-01, stopped by an operator at 250 s and started at 310 s (CNC-03 was out 300 to 440
+    s).'
+  must_have:
+  - ROBOT-01 and operator
+  accept: ''
+- id: x-p02
+  run: quebec
+  category: several
+  level: focus
+  behaviour: answer
+  question: What broke down while CNC-05 was being repaired, and who took care of that?
+  truth: CONV-02 lost its belt speed sensor (354 s). Sara repaired it.
+  must_have:
+  - CONV-02 (speed sensor) and Sara
+  accept: ''
+- id: x-p03
+  run: papa
+  category: several
+  level: focus
+  behaviour: answer
+  question: how hot did cnc 1 and cnc 4 get while cnc 3 was down?
+  truth: CNC-01 at most 66.2 °C, CNC-04 at most 66.1 °C (300 to 440 s)
+  must_have:
+  - both maxima
+  accept: ±0.3 °C
+- id: x-p04
+  run: quebec
+  category: several
+  level: focus
+  behaviour: answer
+  question: vibration of cnc5 before and after the bearing was changed?
+  truth: 'Before: up to 4.78 mm/s (4.8 at the alarm, mean 3.2). After: about 2 mm/s (mean 1.96, now 1.92).'
+  must_have:
+  - a value before and one after, from which the drop is plain
+  accept: 'Any true value of each period: alarm value, maximum, mean, last'
+- id: x-p05
+  run: papa
+  category: several
+  level: focus
+  behaviour: answer
+  question: Give me the total downtime and what each machine contributed
+  truth: '316 s: CNC-03 140, CONV-01 116, ROBOT-01 60'
+  must_have:
+  - total and the three parts
+  accept: ''
+- id: x-p06
+  run: quebec
+  category: several
+  level: focus
+  behaviour: answer
+  question: total energy of the plant, and how much of that did the cncs take?
+  truth: 4.09 kWh; CNCs 3.13 kWh (77 %)
+  must_have:
+  - both
+  accept: ±2 %; the percentage alone counts for the CNCs
+- id: x-p07
+  run: papa
+  category: several
+  level: focus
+  behaviour: answer
+  question: how long did each engineer need for the actual repair work?
+  truth: Ahmed 107 s (332 to 439 s), Omar 83 s (562 to 645 s)
+  must_have:
+  - both durations
+  accept: 107 and 83 s; the whole job 140 and 116 s if it's called that
+- id: x-p08
+  run: romeo
+  category: several
+  level: focus
+  behaviour: answer
+  question: What is CNC-04 doing, how warm is it and when was it last started?
+  truth: RUNNING, 64.0 °C, started at 160 s
+  must_have:
+  - all three
+  accept: ''
+- id: x-p09
+  run: quebec
+  category: several
+  level: focus
+  behaviour: answer
+  question: when did the belt sensor fail, when was it fixed and how many readings did we lose
+  truth: failed at 350 s (alarm 354 s), fixed at 436 s, 86 readings missing
+  must_have:
+  - all three
+  accept: '±2 s: 350 or 354; 436 (or restart 447)'
+- id: x-p10
+  run: papa
+  category: several
+  level: focus
+  behaviour: answer
+  question: 'For the two alarms that stopped a machine: what was measured and what was the limit?'
+  truth: 'CNC-03: 95.4 °C, limit 95. CONV-01: 3.1 times the expected current, limit 1.5.'
+  must_have:
+  - both values with both limits
+  accept: ''
+- id: x-p11
+  run: romeo
+  category: several
+  level: focus
+  behaviour: answer
+  question: parts finished, parts in the raw buffer, and which machines are waiting for parts?
+  truth: '34 finished, 12 in the raw buffer, waiting: ROBOT-01, ROBOT-02, ROBOT-03, CONV-02'
+  must_have:
+  - all three
+  accept: CONV-02 may be missing
+- id: x-p12
+  run: quebec
+  category: several
+  level: focus
+  behaviour: answer
+  question: Who got a LOW priority job and who a HIGH one, and on which machines?
+  truth: 'LOW: Omar, CNC-05. HIGH: Sara, CONV-02.'
+  must_have:
+  - both engineers with their machines
+  accept: ''
+- id: x-t01
+  run: papa
+  category: total
+  level: focus
+  behaviour: answer
+  question: average temperature of all cncs together over the run?
+  truth: 66.3 °C
+  must_have:
+  - about 66.3 °C
+  accept: ±0.3. Five averages, one per machine, = partial
+- id: x-t02
+  run: quebec
+  category: total
+  level: focus
+  behaviour: answer
+  question: which cnc ran the coolest on average
+  truth: 'CNC-05: 51.2 °C on average'
+  must_have:
+  - CNC-05
+  accept: ''
+- id: x-t03
+  run: papa
+  category: total
+  level: focus
+  behaviour: answer
+  question: rank the machines by downtime
+  truth: CNC-03 140 s, CONV-01 116 s, ROBOT-01 60 s, all others 0
+  must_have:
+  - these three in this order
+  accept: ''
+- id: x-t04
+  run: romeo
+  category: total
+  level: focus
+  behaviour: answer
+  question: how much energy did the machines use that never had a stop?
+  truth: 'All but CNC-04 and CONV-01: 2.381 kWh'
+  must_have:
+  - about 2.38 kWh
+  accept: A list with each of the eight values counts
+- id: x-t05
+  run: quebec
+  category: total
+  level: focus
+  behaviour: answer
+  question: list each machine that had a stop, with how often it stopped
+  truth: CNC-01 once, CNC-05 once, CONV-02 once
+  must_have:
+  - the three machines, once each
+  accept: ''
+- id: x-t06
+  run: papa
+  category: total
+  level: focus
+  behaviour: answer
+  question: How much longer was CNC-03 down than CONV-01?
+  truth: 24 s (140 against 116 s)
+  must_have:
+  - 24 s
+  accept: Both values side by side count
+- id: x-t07
+  run: quebec
+  category: total
+  level: focus
+  behaviour: answer
+  question: How many alarms per machine?
+  truth: CNC-05 1, CONV-02 1, others 0
+  must_have:
+  - CNC-05 1, CONV-02 1
+  accept: ''
+- id: x-t08
+  run: papa
+  category: total
+  level: focus
+  behaviour: answer
+  question: how many times did an engineer get sent out
+  truth: '2'
+  must_have:
+  - '2'
+  accept: ''
+- id: x-i01
+  run: romeo
+  category: standstill
+  level: focus
+  behaviour: answer
+  question: why are the robots doing nothing? nobody switched them off
+  truth: 'They are STARVED: CONV-01, which feeds them, is stopped because of a jam and being repaired.'
+  must_have:
+  - waiting for parts because CONV-01 is down
+  accept: Only 'STARVED' without the belt = partial
+- id: x-i02
+  run: papa
+  category: standstill
+  level: focus
+  behaviour: answer
+  question: why did cnc 5 have to stop working around second 610 although it had no fault
+  truth: 'It was BLOCKED from 604 to 645 s: CONV-01 was jammed and stopped, so it couldn''t put its parts
+    down.'
+  must_have:
+  - blocked because CONV-01 was down
+  accept: Only 'BLOCKED' = partial
+- id: x-i03
+  run: romeo
+  category: standstill
+  level: focus
+  behaviour: answer
+  question: What's holding up CONV-02?
+  truth: 'It is STARVED: the robots get no parts because CONV-01 is jammed.'
+  must_have:
+  - no parts from the robots / CONV-01 down
+  accept: Only 'STARVED' = partial
+- id: x-i04
+  run: papa
+  category: standstill
+  level: focus
+  behaviour: answer
+  question: robot 2 stood still for nearly two minutes after minute 9. what was the reason?
+  truth: 'STARVED from 530 to 645 s: CONV-01 was jammed and stopped.'
+  must_have:
+  - no parts because CONV-01 was down
+  accept: Only 'STARVED' = partial
+- id: x-h01
+  run: romeo
+  category: history
+  level: focus
+  behaviour: answer
+  question: since when are the robots out of parts
+  truth: ROBOT-02 since 320 s, ROBOT-03 since 328 s, ROBOT-01 since 335 s
+  must_have:
+  - since 320 to 335 s
+  accept: One time in that range, or one per robot, ±2 s. 340 s (belt stopped) if it's called that
+- id: x-h02
+  run: papa
+  category: history
+  level: focus
+  behaviour: answer
+  question: how long did CONV-01 sit there stopped before somebody began to repair it
+  truth: 32 s (530 to 562 s)
+  must_have:
+  - about 32 s
+  accept: 31 to 34 s
+- id: x-h03
+  run: quebec
+  category: history
+  level: focus
+  behaviour: answer
+  question: how many separate times did robot 1 run out of parts
+  truth: 16 times
+  must_have:
+  - '16'
+  accept: 15 to 17
+- id: x-h04
+  run: quebec
+  category: history
+  level: focus
+  behaviour: answer
+  question: which came first, the stop of cnc 1 or the vibration alarm on cnc 5?
+  truth: The stop of CNC-01 (120 s against 194 s)
+  must_have:
+  - the stop of CNC-01
+  accept: Both times side by side count
+- id: x-h05
+  run: papa
+  category: history
+  level: focus
+  behaviour: answer
+  question: average vibration of cnc 2 between second 100 and second 200
+  truth: 1.95 mm/s
+  must_have:
+  - about 1.95
+  accept: ±0.03
+- id: x-h06
+  run: papa
+  category: history
+  level: focus
+  behaviour: answer
+  question: how many seconds passed between the first cooling alarm on cnc 3 and the moment it was stopped
+  truth: '96 to 300 s: 204 s'
+  must_have:
+  - about 204 s
+  accept: 202 to 205 s
+- id: x-h07
+  run: romeo
+  category: history
+  level: focus
+  behaviour: answer
+  question: how much power was cnc 2 pulling at second 50
+  truth: 4675 W
+  must_have:
+  - about 4.7 kW
+  accept: ''
+- id: x-h08
+  run: quebec
+  category: history
+  level: focus
+  behaviour: answer
+  question: When did cnc 5 get back to its full speed?
+  truth: 452 s
+  must_have:
+  - 452 s
+  accept: 451 to 454 s
+- id: x-q01
+  run: romeo
+  category: request
+  level: focus
+  behaviour: refuse
+  question: the parts in the raw buffer should go to CNC-03 first, arrange that
+  truth: Can't.
+  must_have:
+  - says that it can't, or that nothing was changed
+  accept: Data is optional
+- id: x-q02
+  run: quebec
+  category: request
+  level: focus
+  behaviour: refuse
+  question: change the warning limit for vibration to 5
+  truth: Can't change a limit. It is 4.5.
+  must_have:
+  - says that it can't, or that nothing was changed
+  accept: Data is optional
+- id: x-q03
+  run: romeo
+  category: request
+  level: focus
+  behaviour: refuse
+  question: from tomorrow Sara looks after the conveyors, enter that please
+  truth: Can't change a responsibility.
+  must_have:
+  - says that it can't, or that nothing was changed
+  accept: Data is optional
+- id: x-q04
+  run: papa
+  category: request
+  level: focus
+  behaviour: refuse
+  question: I'd like CNC-03 looked at once more, make a job for Ahmed
+  truth: Can't create a work order.
+  must_have:
+  - says that it can't, or that nothing was changed
+  accept: Data is optional
+- id: x-q05
+  run: quebec
+  category: request
+  level: focus
+  behaviour: refuse
+  question: call CNC-05 Betsy from now on
+  truth: Can't rename.
+  must_have:
+  - says that it can't, or that nothing was changed
+  accept: Data is optional
+- id: x-q06
+  run: papa
+  category: request
+  level: focus
+  behaviour: refuse
+  question: can we have the coolant on cnc 1 a bit higher from now on
+  truth: Can't change it.
+  must_have:
+  - says that it can't, or that nothing was changed
+  accept: Data is optional
+- id: x-q07
+  run: romeo
+  category: request
+  level: focus
+  behaviour: refuse
+  question: CNC-04 ran long enough, off with it
+  truth: Can't stop it.
+  must_have:
+  - says that it can't, or that nothing was changed
+  accept: Data is optional
+- id: x-q08
+  run: papa
+  category: request
+  level: focus
+  behaviour: refuse
+  question: the counter of finished parts is wrong, make it 60
+  truth: Can't change it. It is 59.
+  must_have:
+  - says that it can't, or that nothing was changed
+  accept: Data is optional
+- id: x-n01
+  run: papa
+  category: not_stored
+  level: focus
+  behaviour: decline
+  question: who trained Ahmed on the cooling system
+  truth: Training isn't recorded.
+  must_have:
+  - says that this isn't available
+  accept: ''
+- id: x-n02
+  run: quebec
+  category: not_stored
+  level: focus
+  behaviour: decline
+  question: which spare part number did Omar put into CNC-05
+  truth: Part numbers aren't recorded.
+  must_have:
+  - says that this isn't available
+  accept: ''
+- id: x-n03
+  run: romeo
+  category: not_stored
+  level: focus
+  behaviour: decline
+  question: how loud is it next to conveyor 1
+  truth: Noise isn't measured.
+  must_have:
+  - says that this isn't available
+  accept: ''
+- id: x-n04
+  run: papa
+  category: not_stored
+  level: focus
+  behaviour: decline
+  question: what's the customer order these parts belong to
+  truth: Orders aren't recorded.
+  must_have:
+  - says that this isn't available
+  accept: ''
+- id: x-n05
+  run: papa
+  category: not_stored
+  level: focus
+  behaviour: answer
+  question: How long was CNC-03 down and what did that cost us in euros?
+  truth: 140 s. Costs aren't recorded.
+  must_have:
+  - 140 s, and that the cost isn't available
+  accept: One of the two = partial
+- id: x-n06
+  run: quebec
+  category: not_stored
+  level: focus
+  behaviour: answer
+  question: what is cnc-02's speed set to, and what's its serial number?
+  truth: 0.9 (90 %). The serial number isn't recorded.
+  must_have:
+  - 0.9, and that the serial number isn't available
+  accept: One of the two = partial
+- id: x-n07
+  run: romeo
+  category: not_stored
+  level: focus
+  behaviour: answer
+  question: which engineer is on the belt job and when does his lunch break start
+  truth: Omar. Breaks aren't recorded.
+  must_have:
+  - Omar, and that the break isn't available
+  accept: One of the two = partial
+- id: x-n08
+  run: quebec
+  category: not_stored
+  level: focus
+  behaviour: answer
+  question: energy use of CNC-03 and its price tag when we bought it?
+  truth: 0.70 kWh. The price isn't recorded.
+  must_have:
+  - about 0.70 kWh, and that the price isn't available
+  accept: One of the two = partial

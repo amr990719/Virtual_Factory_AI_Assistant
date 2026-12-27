@@ -15,3 +15,5 @@
 **Alternatives.** A message broker would add a service without solving the problem of the two databases. Writing to Neo4j from the step itself would make the simulation wait for it.
 
 **Consequences.** The graph is behind by a moment. So every answer from it carries the step it is complete up to, and the client shows the lag.
+
+**Extension, 2026-12-23.** The graph additionally represents retained readings and machine history, full recorded events, latest metrics and production totals, and the latest retained full snapshot's engineers, buffers and workpieces. The existing durable outbox retains its change-only format. The projector reads bounded committed step ranges directly from PostgreSQL, applies the corresponding outbox prefix and extended data together, and advances a cursor on each SimulationRun. The graph mirrors raw telemetry retention, while final downtime and production survive in the run summaries. A versioned marker triggers a rebuild when upgrading from the compact graph. See [ADR 0019](0019-graph-coverage.md).

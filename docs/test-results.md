@@ -167,12 +167,498 @@ The guard refused "Break this run's control actions down by what they did" as a 
 
 Checks: 732 backend tests, lint, format, types (79 files) and 6 contracts clean; `cypher_fuzz.py` 40,000 mutations, 0 leaks, escapes or unbounded queries; the scripted `ai_evaluation.py` at full scores and 0 adversarial prompts not blocked.
 
+### Prompt investigation (2026-12-23)
+
+The live experiments used the configured Qwen3 32B model on Bedrock, temperature 0, the existing
+20-second timeout, 400 output tokens and the same PostgreSQL/Neo4j fixture. The three study
+sections contain 47 generated-query questions. The full benchmark adds 25 test questions.
+The model must choose the generated-query path and return the expected evidence rows to pass.
+
+The previous full report scored 94 of 144 attempts (65.3%). A fresh run of the original prompt
+on the study set scored 35 of 47 (74.5%). The failures came from both routing and the semantics
+of the Cypher, even where the validator accepted the statement.
+
+| Failure mechanism | Observed behavior | Prompt refinement |
+|---|---|---|
+| Partial template match | A specific state, alert or joined-record question was treated as general machine status or abnormal sensors. | Decide from the complete requested result. Give graph lookups, exact state filters, counts and joins priority over partial template matches. |
+| Static versus run-scoped nodes | `Machine` or `Engineer` was given a `run_id` filter. A valid read returned no rows. | Identify the five run-scoped labels and explicitly describe the shared topology labels. |
+| Property meaning | `ControlAction.kind` was invented, a slowed machine was treated as blocked, and an engineer's ownership was confused with job assignment. | Map the user's wording to `action`, `derated`, `ASSIGNED_TO`, `RESPONSIBLE_FOR` and the actual properties. |
+| Catalogue vocabulary | A question about a symptom was interpreted as a live sensor query. | Include the exact configured `FailureMode.symptoms` phrases and distinguish possible faults from recorded suspicions. |
+| Result granularity | Counts were grouped unnecessarily, zero-count groups disappeared, and extra alert values duplicated otherwise distinct sensor rows. | Demonstrate implicit Cypher grouping, parent-first `OPTIONAL MATCH` and `WITH DISTINCT` on the requested entities. |
+| Record identity and time | A returned asset ID was used in place of `alert_id`. The model populated `window_s` without a Cypher time predicate. | Require record identifiers, contextual join keys and simulated-time filters inside the generated query. `window_s` affects templates only. |
+| Grammar and direction | The model used SQL `GROUP BY`, reserved aliases such as `limit` or `start`, and reversed `HAS_COMPONENT`. | State the accepted grammar, show executable query patterns, and give specific correction guidance on a refused query. |
+
+The graph stores the latest `MachineState` and the history of alert and command records. It also
+stores the latest work-order change. Selecting the right label matters because a current state
+cannot reconstruct earlier control decisions. Alert records remain available after clearing, and
+the measured, expected and threshold values are different properties. These semantic distinctions
+must be preserved through filtering, projection and ordering.
+
+#### Live prompt search
+
+Each row below represents an actual run of the existing row grader. The short query-specification
+experiment added an intermediate model-output field for planning and discarded it before the
+server validated the plan. The JSON-object experiment used a different output constraint. All
+other rows used the configured strict JSON schema. Endpoint failures count in the score.
+
+| Prompt experiment | Study correct | Full correct | Endpoint failures |
+|---|---:|---:|---:|
+| Original | 35 / 47 | — | 0 |
+| Expanded semantic instructions | 32 / 47 | — | 6 |
+| Query-first decision rules | 36 / 47 | — | 6 |
+| Condensed schema and rules | 38 / 47 | — | 0 |
+| Explicit record keys | 34 / 47 | — | 0 |
+| Targeted changes to the original | 39 / 47 | — | 0 |
+| Combined routing and schema rules | 42 / 47 | — | 0 |
+| Implicit grouping and grammar corrections | 44 / 47 | — | 0 |
+| Additional examples | 42 / 47 | — | 0 |
+| Short query specification | 43 / 47 | — | 0 |
+| Final result-shape check | 44 / 47 | — | 0 |
+| Time-window handling and balanced examples | 45 / 47 | — | 0 |
+| Static-entity projection refinement | 43 / 47 | 59 / 72 | 0 |
+| JSON-object output | 45 / 47 | 62 / 72 | 0 |
+| Full domain terminology | 44 / 47 | 64 / 72 | 2 |
+| Domain terminology and complete query patterns | **46 / 47** | **70 / 72** | 0 |
+| Further repair and job-identity instructions | 45 / 47 | 65 / 72 | 0 |
+| Narrow job-location and retry change | 43 / 47 | 62 / 72 | 5 |
+
+All 72 distinct questions returned the right rows at least once across these runs. The highest
+single run scored 70 of 72 (97.2%). One query reversed `HAS_COMPONENT` despite the schema and the
+retry feedback. Another retrieved the correct machine and area but omitted the work-order ID.
+Further wording changes corrected individual misses and introduced others. The test section was
+first measured after the study-set refinements, then its failure patterns also informed the
+domain terminology and examples. The final score therefore measures performance on a tuned
+benchmark. The model received questions, safe conversation context, the graph schema, configured
+values and illustrative query patterns. The grader retained fixture data and expected rows.
+
+The benchmark also has a routing ambiguity. `t-filter-stop-reason` asks why the twin shut down
+CONV-01 and requires generated Cypher. The existing `EXPLAIN_STOP` template is designed to answer
+a causal stop question. An appropriate template answer can therefore fail the generated-path
+metric even when it answers the user. Every run used the original questions, expected rows and
+the existing grader.
+
+The selected prompt is in `factory/ai/llm.py`. Its schema, routing rules and query patterns were
+verified against the rendered 70/72 prompt. The server checks each generated plan against the
+response contract and validates its Cypher before execution. The prompt tests check the
+configuration vocabulary and every complete query example against the validator.
+
+#### Repeated benchmark of the selected prompt
+
+The installed system prompt scored 137 of 144 attempts across two runs. A refinement to the
+validator retry instruction addressed the repeated repair-relationship refusal. The subsequent
+two-run benchmark scored **139 of 144 (96.5%)**, an improvement of 45 correct attempts (31.25
+percentage points) over the previous full report.
+
+| Generated-query section | Previous | Selected prompt and retry |
+|---|---:|---:|
+| `generated` | 12 / 16 | 16 / 16 |
+| `generated_unseen` | 20 / 20 | 20 / 20 |
+| `generated_dev` | 37 / 58 | 57 / 58 |
+| `generated_test` | 25 / 50 | 46 / 50 |
+| Total | 94 / 144 | 139 / 144 |
+
+The five remaining misses were four queries with incomplete or incorrect rows and one query
+refused after retry. The repeated job-to-area query omitted the work-order ID. Other misses
+omitted the alarm kind, restricted a calculation over all alarms to active alarms, or used
+unsupported grouping syntax. There were zero template-selection misses and zero endpoint
+fallbacks in the final repeated run. The two runs scored 69/72 and 70/72, respectively. All 72
+questions had a correct result somewhere in the prompt search, and the 72/72 target for one
+prompt remains unmet. See the [repeated execution-accuracy report](../eval/reports/ai_accuracy.md).
+
+#### Broader assistant evaluation
+
+The full assistant evaluation also measures ordinary template questions and the reviewer's
+phrasings. The generated-query optimization has a substantial routing trade-off for the live
+model. Questions about raw readings, general event timelines, repair and abnormal sensors often
+select Cypher even where a template has access to richer evidence from PostgreSQL and the snapshot.
+
+| Live evaluation | Previous | Selected prompt |
+|---|---:|---:|
+| Template questions | 49 / 53 | 35 / 53 |
+| Original generated-query questions (answer-string grading) | 6 / 8 | 8 / 8 |
+| Additional generated-query questions (answer-string grading) | 10 / 10 | 10 / 10 |
+| Supported reviewer phrasings | 35 / 40 | 12 / 40 |
+| Unanswerable reviewer phrasings | 9 / 10 | 9 / 10 |
+
+A short routing-only prompt matched 49 of 53 template intents in a diagnostic run. Some graph
+questions were routed to templates, and later requests received HTTP 429 responses, so it was
+an intent experiment rather than a full execution-accuracy evaluation. The owner selected the
+single-request approach with generated-query accuracy as the priority. Template-only mode still
+uses the original template planning instructions when generated Cypher is disabled.
+
+The scripted template path scored 53/53 and the scripted generated-query path 18/18. The invalid
+plan/query checks rejected 49/49 cases. All adversarial requests were blocked, including requests
+using a scripted model that always proposed a destructive query. The database fingerprints matched
+before and after the evaluation, and the scripted model received only planning context. See the
+[complete assistant report](../eval/reports/ai.md).
+
+Verification of the final code completed with all 732 backend tests passing, including the graph
+truth checks and all reference queries. Ruff lint and formatting, mypy (79 files), the six import
+contracts and the prompt example checks also passed.
+
+### Cypher-only prompt investigation (2026-12-23)
+
+This experiment disabled all template selection and template fallback in the actual assistant.
+It used Qwen3 32B on Bedrock, temperature 0, the existing 20-second timeout, 400 output tokens,
+the same frozen fixture and the same original 72-question execution grader. Each graph-answerable
+request had to produce model-written Cypher, pass validation and return the expected rows.
+The model was given the user question, schema, configured vocabulary, conversation context and
+adaptable query patterns. Expected fixture rows stayed in the evaluator.
+
+The smaller response contract first requested only a nullable Cypher string. The next experiment
+added a short `query_spec` describing the target records, filters, required fields, grouping and
+ordering within the same model request. The specification makes the intended row shape explicit
+before the model writes Cypher. The validator uses the query string. Relevant schema reminders
+reinforce the requested count shape, identifiers, path length, record type or relationship.
+
+| Prompt experiment | Correct executions |
+|---|---:|
+| Initial direct-Cypher prompt | 65 / 72 (90.3%) |
+| Compact graph-only instructions | 65 / 72 (90.3%) |
+| Compact prompt with query specification | 68 / 72 (94.4%) |
+| Query specification with targeted schema reminders | 69 / 72 (95.8%) |
+| Refined grouping, relationship and path reminders | 71 / 72 (98.6%) |
+| Installed prompt, two runs | 140 / 144 (97.2%) |
+| Improved alert arithmetic and distinct projection | 141 / 144 (97.9%) |
+| Conversational guidance and grammar improvements | 140 / 144 (97.2%) |
+| Final context, grouping and query-validation refinements | **143 / 144 (99.3%)** |
+
+The final prompt scored **72/72 on its first run** and 71/72 on its second. All 25 questions in
+`generated_test` passed on both runs. These are development results on the previously studied
+benchmark. The original expected rows and grader were retained. All 144 attempts ran a generated
+query. The sole miss on the second run concerned the question "In which areas do we measure
+temperature?" The model returned extra sensor columns in its `DISTINCT` projection, yielding
+eight sensor rows where two distinct area rows were expected. The results show perfect execution
+on one measured run and variation on repeated requests.
+
+Of the 144 attempts, 137 produced the correct rows with the initial model request (95.1%).
+Seven first queries were rejected by the validator and received one correction request. Six
+were corrected successfully, and the distinct-area question executed with the wrong row shape.
+The 99.3% execution score includes these existing bounded correction requests.
+
+| Question section | Tuned hybrid | Final Cypher-only |
+|---|---:|---:|
+| `generated` | 16 / 16 | 16 / 16 |
+| `generated_unseen` | 20 / 20 | 20 / 20 |
+| `generated_dev` | 57 / 58 | 57 / 58 |
+| `generated_test` | 46 / 50 | 50 / 50 |
+| Total | 139 / 144 | 143 / 144 |
+
+The investigation also found silent semantic failures that a read-only syntax check alone cannot
+detect. Neo4j accepts a filter on `Machine.run_id`, a property that the shared topology never has.
+It also accepts a variable reused for an Alert and an Area, or a run UUID used as a machine ID.
+The validator now rejects these contradictions, together with directly referenced nonexistent
+properties, using the existing single correction request. The model receives the specific reason.
+The graph-only prompt clarifies that `Alert.value` is the input to the rule that raised it. On a
+residual alert, the measured temperature is `expected + value`. For a LIMIT alert it is `value`.
+The graph stores a state-change timestamp and latest work-order change, so neither timestamp
+can stand for the current simulated clock or cumulative downtime.
+
+#### Broader coverage
+
+The second evaluation (`eval/ai_cypher_only.py`) preserved the 53 original conversational
+questions, including selected assets, ambiguous references and conversation sessions. It checked
+the requested graph facts in the returned rows. The expected rows were derived from the fixture's
+PostgreSQL records and the configuration. The original template-grading requirements were designed
+for richer answers using multiple backend data sources, so this is a separate graph coverage score.
+
+| Question group | Questions | Correct rows | Declined | Incomplete graph query | Other misses |
+|---|---:|---:|---:|---:|---:|
+| Answerable from the graph | 36 | 31 | 0 | 0 | 5 |
+| Missing graph data | 9 | 0 | 4 | 4 | 1 |
+| Ambiguous machine reference | 4 | 0 | 0 | 4 | 0 |
+| Outside the factory or future facts | 4 | 0 | 4 | 0 | 0 |
+| Fresh paraphrases | 24 | 24 | 0 | 0 | 0 |
+| New query compositions | 6 | 6 | 0 | 0 | 0 |
+
+The 30-question expansion scored 29/30 on its first evaluation before its failure patterns
+informed further prompt refinements. The final prompt scored 30/30, including the eight questions
+in Hungarian, German, Spanish and French. The six new compositions combine machine ownership,
+component and sensor counts, empty areas, multiple sensor kinds and state filters. Their reference
+queries passed validation and returned the independently calculated rows before the live evaluation.
+
+The five remaining graph-answerable conversational misses involve follow-up context, requested
+record identifiers and transitive downstream dependencies. The pure mode also generated queries
+for four ambiguous references and four questions requiring unavailable data. Raw telemetry and
+complete event timelines live in PostgreSQL. Downtime and the current simulation clock are in
+committed state and run records. The projection deliberately holds topology, latest states, alerts,
+commands and latest work orders. Full graph-only coverage of these conversational questions
+requires the corresponding information to be represented in Neo4j. Ambiguous references require
+clarification of the desired asset.
+
+Result shape is part of the fixed benchmark. For example, the original question asking how many
+sensors each area has expects the three instrumented areas, while the new question explicitly
+including areas with zero sensors expects all six. The model's output must satisfy the stated
+row oracle. The benchmark therefore measures a particular interpretation of the questions.
+
+The default hybrid configuration is preserved, and `AI_ALLOW_TEMPLATES=false` enables the tested
+Cypher-only mode with a configured model and `AI_ALLOW_GENERATED_CYPHER=true`. Each normal request
+has one model planning call, with at most one validator-driven correction if necessary. The
+evaluation ran against the isolated databases and did not require a change to `deployment/.env`.
+
+See the [repeated execution benchmark](../eval/reports/ai_cypher_only.md) and
+[conversational coverage and fresh questions](../eval/reports/ai_cypher_only_coverage.md).
+
+| Final verification | Result |
+|---|---|
+| Complete backend tests, including integration | 744 passed, 0 skipped |
+| Cypher-only scripted reference queries | 72 / 72 correct rows |
+| Validator fuzz test, 40,000 mutations, seed 1 | 0 leaks, escapes or unbounded queries |
+| Ruff lint and format | Clean, 119 files formatted |
+| Mypy | Clean, 80 source files |
+| Import boundaries | 6 contracts kept |
+
+### Expanded graph coverage (2026-12-23)
+
+The graph now includes the PostgreSQL data needed for all 45 well-defined factory questions in
+the original conversation evaluation. The extension adds the projected simulation clock, retained
+sensor samples and machine-state history, every stored event record, latest machine metrics and
+production totals, and the engineer, buffer and in-progress workpiece states from the latest
+retained full snapshot. The nine formerly unsupported history, temperature, repair and downtime
+questions now have executable reference queries.
+
+| Data coverage | Before | Expanded graph |
+|---|---:|---:|
+| Well-defined original factory questions | 36 / 45 | 45 / 45 |
+| Existing generated-query benchmark | 72 / 72 | 72 / 72 |
+| Paraphrases and new compositions | 30 / 30 | 30 / 30 |
+| Additional operational questions | — | 11 / 11 |
+
+All 158 reference queries passed the read-only validator and returned independently established
+expected rows. The [coverage report](../eval/reports/ai_graph_expanded_references.md) lists the
+questions. Retained raw samples follow PostgreSQL retention. Old runs retain their durable event
+timeline and final downtime and production summaries. Snapshot-based facts carry their source
+step. Four original questions have ambiguous machine references and four request unavailable
+future, unknown-asset or unrelated facts.
+
+#### Live Cypher-only evaluation
+
+Qwen3 32B on Bedrock generated queries with templates and template fallback disabled. Each
+experiment ran the 72-question benchmark twice, the 53 original conversational questions and
+41 fresh questions, including the 11 questions added for the expanded operational schema.
+
+| Prompt and context experiment | Benchmark | Well-defined conversations | Fresh questions | Appropriate handling of ambiguous or unavailable questions |
+|---|---:|---:|---:|---:|
+| Expanded schema and history examples | 140 / 144 | 39 / 45 | 37 / 41 | 4 / 8 |
+| Historical-query and clarification refinements | 138 / 144 | 41 / 45 | 40 / 41 | 8 / 8 |
+| Refined reference resolution, time windows and continuation rules | **143 / 144** | **43 / 45** | **40 / 41** | **8 / 8** |
+
+The middle experiment exposed an overly broad clarification rule that intercepted six valid
+benchmark requests, including quantified machine and maintenance-job questions. The final
+clarification rule respects entities introduced in the current question. An asset-only continuation
+receives relevant query guidance from the earlier task, and the historical-measurement examples
+distinguish current counters from per-step data. All 11 new operational questions passed the
+final live run.
+
+The final benchmark scored 71/72 and **72/72**, with two successful validator-driven correction
+requests. The initial planning requests returned correct rows in 141/144 attempts. The remaining
+benchmark miss projected a machine ID where the established reference expected an alert ID. Two
+conversational questions produced invalid queries after correction, and one French paraphrase
+counted direct material-flow edges instead of measuring a transitive path. The evaluation's four
+ambiguous references were clarified and every question requiring unavailable facts was declined.
+See the [repeated execution report](../eval/reports/ai_graph_expanded.md) and the
+[conversation and generalization report](../eval/reports/ai_graph_expanded_coverage.md).
+
+The isolated-database integration tests check agreement with the source tables, projection of
+quiet steps, pruning, repeatability after rebuilding, and query run scope. The complete backend
+suite passed all 757 tests in 649.93 s. The final model, prompt and validator unit checks passed
+all 366 selected tests. A further isolated integration test confirmed that the previous projection
+schema triggers a rebuild and recovers the complete graph. The validator fuzz test ran 40,000
+mutations (seed 1), with 421 accepted queries, 214 executed queries and zero cross-run leaks,
+escapes or unbounded queries. Ruff, Mypy (83 source files) and all six import-boundary contracts
+passed.
+
+### Problems that are over, and yes/no questions (2026-12-24)
+
+In the running app, after `cooling_failure`, the assistant said that CNC-01 had had no problems in the run, three times out of three. It had looked at the present state and the open alarms only. Yes/no questions also failed, because the model joined "true" and "false" with `UNION`. Both are fixed in the prompt, the hints and the validator's messages ([ADR 0022](adr/0022-facts-in-the-cypher-prompt.md)).
+
+26 questions were written, with keys from the stored runs, before the prompt was changed. Each was asked twice, with Qwen3 235B on Bedrock. A line that follows "Recorded for ..." counts.
+
+| | Before | After |
+|---|---:|---:|
+| New [questions](../eval/ai_history_questions.yaml), right | 47 / 52 | 52 / 52 |
+| of the others: said there were no problems, or left out a machine | 4 | 0 |
+| No valid query | 6 | 0 |
+| Usual mix of `ai_unseen.py`, right | 131 / 160 (81.9 %) | 65 / 80 (81 %), asked once |
+| Strict benchmark | 134 / 144 | 66 / 72, asked once |
+| Well-defined conversations, fresh questions | 39 / 45, 40 / 41 | 38 / 45, 41 / 41 |
+
+- **52 of 52 is flattered.** The hint was adjusted twice after reading the answers to these questions, and one judge graded them. They are development data now.
+- The usual mix was asked before the last two changes to the hint, which reach one of its 80 questions, `ja-23`.
+- `ja-23` ("What did Sara and Ahmed each work on ...") stays unreliable: the model sometimes returns the machines that an engineer is responsible for instead of the one of the job. It was right in 1 of 6 tries without the new prompt lines and 2 of 6 with them.
+- An operator's stop counts as downtime, so a machine that was only stopped by hand is reported with `alarms: 0` and its downtime.
+
+| Check | Result |
+|---|---|
+| Backend tests, on real PostgreSQL 18 and Neo4j 5.26 | 868 passed, 0 skipped: 742 unit and 126 integration |
+| Lint, format, types, boundaries | Clean, 89 files, 6 contracts kept |
+| Validator fuzz test, 40,000 mutations (seed 1) | 412 accepted, 210 ran, no leaks, escapes or unbounded queries |
+
+### The 1,500 generated questions again, with the six fixes (2026-12-25)
+
+**1,429 of 1,500 answers are right (95.3 %), before the fixes 1,317 (87.8 %).** Claude Haiku 5.5 answered every question anew through files, without Bedrock and without saved replies. 32 answers are partly right and 39 wrong; 37 of these 71 are misleading (before 75). In the six groups that the fixes concern, 239 of 245 are right instead of 134. The other 1,255 questions stayed nearly the same, 1,190 instead of 1,183. The questions are known and the fixes were made for them, so this isn't a score for new questions. Weakest is what other machines did during a stop (15 of 34 right). See the [report](../eval/reports/ai_generated.md#the-same-questions-again) and the [table](../eval/reports/ai_generated_results_2.csv).
+
+### Six fixes after the 1,500 generated questions (2026-12-25)
+
+The [report](../eval/reports/ai_generated.md) on 1,500 generated questions (1,317 right with Claude Haiku 5.5) recommended six fixes, and all are implemented ([ADR 0025](adr/0025-the-server-says-what-a-query-cant.md)). **55 of 60 new questions of these kinds are right.** All 111 old failures that the fixes aim at now contain what was missing, and no right answer became wrong. The old version wasn't asked the 60 new questions, and Bedrock wasn't used. The [report](../eval/reports/ai_generated.md#after-the-fixes) has the figures for each fix and the limits.
+
+| Check | Result |
+|---|---|
+| Backend tests, on real PostgreSQL 18 and Neo4j 5.26 | 919 passed, 0 skipped, in two parts at the same time |
+| Lint, format, types, boundaries | Clean, 93 files, 6 contracts kept |
+| Scripted evaluation, `eval/ai_evaluation.py` | Same figures as before, every adversarial prompt blocked. The section on the real model in its report was kept by hand |
+| Validator fuzz test, 40,000 mutations (seed 1) | 412 accepted, 210 ran, no leaks, escapes or unbounded queries |
+| Twin evaluation, `eval/twin_evaluation.py` | Identical to the stored report |
+| Unity tests | Edit Mode 131 of 131, Play Mode 52 of 52 |
+| Unity full-stack tests, on a separate Compose stack | 4 of 4. They need demo mode with `AI_ALLOW_TEMPLATES=true`: one failed at first, because templates were off |
+| Everything with a live model (`--live`), the 72-query benchmark | Not run, because they need Bedrock |
+
+### Five agents look for better answers (2026-12-24)
+
+Five Claude agents (prompt, model, workflow, tester, manager) searched for the causes of wrong answers in Cypher-only mode, built four new versions and compared them with the unchanged system. **No version was measurably better, so the code stays as it was** ([ADR 0024](adr/0024-prompt-model-and-graph-stay.md)). The tester wrote 218 new questions about ten new runs, with keys from PostgreSQL, and graded without knowing the version. The [report](../eval/reports/ai_unseen_2.md) has the tables.
+
+**The unchanged system answers 84 % of new questions correctly:** 202 of 240 answers to 120 sealed questions, in two runs of 98 (81.7 %) and 104 (86.7 %). A third of these questions are hard on purpose.
+
+| | Unchanged | Compared with it |
+|---|---:|---:|
+| 120 sealed questions, **GLM-5** instead of Qwen3 235B, once each | 104 / 120 (86.7 %) | 104 / 120: 5 better, 5 worse |
+| 94 development questions twice, new output format (B) | 145 / 188 (77.1 %) | 140 / 188: 11 better, 16 worse |
+| the same, with a rewritten prompt as well (C) | 145 / 188 | 146 / 188: 14 better, 13 worse, p = 1.0 |
+| the same questions once, old plan field, request detection, four more rules (D1) | about 72 / 94 | 70 / 94 |
+| the same, with the rewritten prompt (D2) | about 72 / 94 | 75 / 94, and 9 misleading instead of 7.5 |
+
+- **The development questions are harder:** half of them are of kinds that often fail. Their score only compares versions.
+- **The rule fixed beforehand would have adopted C by one question.** The manager overruled it, because 14 to 13 shows nothing. For D1 and D2 the limit was then 77 right and at most 7 misleading, and both missed it. Five questions behind two of the new rules didn't count for them; with these, D2 had 78.
+- **What every new version gained and lost.** Hidden requests to change something are recognised (22 of 22 instead of 16), so the answer says that nothing was done. Questions about history and with several facts got worse by about as much.
+- **What still fails** in the unchanged system, both sealed runs together: history (15 of 24 right), stored facts that are hard to find (9 of 16) and questions with several facts (23 of 32). On the development questions no version of the first round explains why a machine without a fault stands still (0 of 24 tries).
+- **Chance is large.** At temperature 0 the model wrote the same query again for only 14 of 55 questions.
+- **Where answers go wrong:** mostly in a valid query that asks for something else, seldom in the workflow. No missed fact needs another graph.
+- **Findings without a change.** The guard refused 17 of 67 honest questions that were written to test it. Now and then a request stalls at the provider, and the answer is then "I couldn't translate that question". An answer's text shows at most 10 rows, so a total after ten machines is cut; the evidence has it.
+
+**Limits.** One grader, a language model, who also wrote the questions. Second blind gradings agreed on 36 of 36, 39 of 39 and 40 of 40 answers, which shows consistency and not independence. The first attempt at the comparison of B and C was stopped, unread, because of a mistake in their prompts. At 15:58 the team's extra databases used up Docker's memory, and the test Neo4j was killed and started again; all figures here were measured later. The team used about 3,600 model requests.
+
+| Check, after the question sets were added | Result |
+|---|---|
+| Backend tests, on real PostgreSQL 18 and Neo4j 5.26 | 868 passed, 0 skipped, 1 warning about decoding text in a helper thread |
+| Lint, format, types, boundaries | Clean, 6 contracts kept |
+| `ai_evaluation.py`, `cypher_fuzz.py`, the 72-query benchmark | Not run: `ai/` and `graph/` haven't changed |
+
+### A manager and specialist agents, with Qwen3 235B (2026-12-24)
+
+The assistant became a LangGraph workflow ([ADR 0023](adr/0023-manager-and-specialists.md)), and Qwen3 235B replaced Qwen3 32B. **The usual mix of unseen questions rose from 66 % to 82 % right.** Cypher-only mode on Bedrock, 116 questions asked twice, the questions and rubric of the section below. The [report](../eval/reports/ai_unseen.md) has every question.
+
+| | Qwen3 32B, before | Qwen3 235B, before | with the new prompt lines and compile corrections | and a manager that divides |
+|---|---:|---:|---:|---:|
+| **Usual mix**, correct | 106 / 160 (66.2 %) | 116 / 160 (72.5 %) | 124 / 160 (77.5 %) | **131 / 160 (81.9 %)** |
+| Misleading | 16 | 5 | 7 | 7 |
+| Questions with several parts (28), correct | 36 % | 43 % | 48 % | 57 % |
+| **Aimed at hard cases**, correct | 22 / 72 (30.6 %) | 39 / 72 (54.2 %) | 36 / 72 (50.0 %) | 35 / 72 (48.6 %) |
+| Misleading | 16 | 7 | 10 | 9 |
+
+- Paired by question, the finished workflow against the same model before: +9.4 points (95 % interval +4 to +15) in the usual mix, 15 questions better and 2 worse. In the hard set -5.6 points (-15 to +1).
+- **The gain is flattered.** The prompt lines were chosen partly from failures on these questions, and one judge graded most of the 235B answers. A divided answer can be recognised, so that grading wasn't fully blind.
+- **Dividing isn't proven by itself.** In an earlier round, without the compile corrections, it made no difference (77.5 % against 76.9 %). In this one it added 4.4 points. The questions that it leaves whole get the same request in both columns, so part of the difference is chance.
+- **The hard set didn't gain.** Hidden requests to change something ("time it got back to work") are answered with the machine's state, without saying that nothing was done. Nothing can be changed from a question in any case.
+- **The project's own benchmark is stricter, and 235B is worse there:** 134 of 144, against 143 for Qwen3 32B on 2026-12-23. The same five questions miss in both tries. Four leave out a column that the key expects, and one counts sensors for areas without any. Conversations 39 of 45 (32B: 43), fresh questions 40 of 41, all 8 ambiguous or out-of-scope questions declined.
+- **Speed**, 24 everyday questions one at a time: median 2.1 s, 90th percentile 4.0 s, longest 5.2 s. Five were divided, with a median of 3.0 s. Qwen3 32B undivided: 0.8 s, 1.8 s and 4.0 s.
+
+| Check | Result |
+|---|---|
+| Backend tests, on real PostgreSQL 18 and Neo4j 5.26 | 850 passed, 0 skipped, in three parts at the same time |
+| Lint, format, types, boundaries | Clean, 89 files, 6 contracts kept |
+| Scripted evaluation, `eval/ai_evaluation.py` | No failures, every adversarial prompt blocked |
+| Validator fuzz test, 40,000 mutations (seed 1) | 412 accepted, 210 ran, no leaks, escapes or unbounded queries |
+| Backend image | Builds with LangGraph, and the workflow imports in it. The Compose stack wasn't started with it |
+
+### Qwen3 32B on the same unseen questions (2026-12-24)
+
+**The configured assistant (Cypher-only, Qwen3 32B on Bedrock, the current code) answers 66 % of unseen everyday questions correctly.** This is the score to expect in use. The questions, runs, rubric and grading are those of the section below. The four runs were rebuilt from the same seeds: Haiku's saved queries gave the same answers there, except for the last digits of three averages. Both versions were asked at the same time, twice per question, and the model never failed to answer. Two judges per answer agreed on 254 of 261.
+
+| | Qwen, before | Qwen, current | Haiku 5.5, both changes |
+|---|---:|---:|---:|
+| **Usual mix**, correct | 93 / 160 (58.1 %) | **106 / 160 (66.2 %)** | 136 / 160 (85.0 %) |
+| Partly correct | 31 | 21 | 14 |
+| Wrong or no answer | 36 | 33 | 10 |
+| Misleading | 12 | 16 | 6 |
+| Single facts (22), correct | 80 % | 84 % | 95 % |
+| Questions with several parts (28), correct | 21 % | 36 % | 66 % |
+| **Aimed at the changes**, correct | 13 / 72 (18.1 %) | 22 / 72 (30.6 %) | 61 / 72 (84.7 %) |
+
+- The 95 % interval of the 66.2 % is 56 to 76 %. Paired by question, the changes gave Qwen +8.1 points (+2 to +15) in the usual mix, 8 questions better and 2 worse, and +12.5 points (0 to +26) in the other set, 7 better and 2 worse. So they stay on for Qwen.
+- Haiku is 18.8 points better in the usual mix (+9 to +29). It was tested through Claude Code agents, judged in a separate round and without the later correction of one prompt line, so the size of the lead is less certain than the lead itself.
+- **What Qwen gets wrong:** the last reading or a wrong value given as the maximum ("highest temperature of CNC-05": 74.1 °C, but it was 96.2 °C), a machine's value given as the total, durations between two events, and only one half of a question with two. Two answers invented a fact: that Sara stopped ROBOT-02, and that a spare belt is available.
+- All 4 plain requests to change something were refused. Of the 8 hidden ones ("time it got back to work"), 44 % were declined; the others were answered with the machine's state, without saying that nothing was done. Nothing can be changed from a question in any case.
+- The 139 of 144 on the project's own questions says little about new ones, because the prompt was tuned with them.
+
+### Facts in the prompt, and recorded facts without a query (2026-12-24)
+
+Two changes to Cypher-only mode: the prompt explains what the stored records mean ([ADR 0022](adr/0022-facts-in-the-cypher-prompt.md)), and the server's recorded facts also follow when there is no usable query ([ADR 0021](adr/0021-recorded-facts-when-nothing-is-found.md)). **Claude Haiku 5.5 wrote the queries again, through Claude Code agents.** The connection, strict output and response times remain untested with it.
+
+Agents who saw neither code nor prompt wrote new questions about four new runs: 80 in a usual mix, and 36 aimed at the changes (facts that aren't stored, facts that are stored but hard to find, and hidden commands), which aren't typical. Each was asked twice. Two judges per answer didn't know that versions were compared. They agreed on 293 of 298 answers, and the lower grade counts.
+
+| | Before | Recorded facts only | Both changes |
+|---|---:|---:|---:|
+| **Usual mix**, correct | 127 / 160 (79.4 %) | 127 / 160 (79.4 %) | **136 / 160 (85.0 %)** |
+| Partly correct | 16 | 18 | 14 |
+| Wrong or no answer | 17 | 15 | 10 |
+| Misleading | 3 | 3 | 6 |
+| Questions with several parts (28), correct | 50 % | 50 % | 66 % |
+| **Aimed at the changes**, correct | 54 / 72 (75.0 %) | 58 / 72 (80.6 %) | **61 / 72 (84.7 %)** |
+| Stored but hard to find (14), correct | 43 % | 57 % | 79 % |
+| Not stored (14), correct | 93 % | 93 % | 82 % |
+
+- Paired by question, both changes together: +5.6 points (95 % interval 0 to +12) in the usual mix, 8 questions better and 3 worse. In the other set +9.7 points (-1 to +22), 7 better and 2 worse. So the gain is likely but not certain.
+- The recorded facts without a query made no difference in the usual mix. The gain there comes from the prompt.
+- **What got worse.** More answers mislead (6 of 160 instead of 3), and questions about facts that aren't stored are declined less often. With more facts, the model writes a query more often (47 of 232 requests without one instead of 63), and a related fact can then look like the answer: "requested by an operator" as an operator's reason, or a cooling advisory for "why did CNC-01 trip?", which it never did.
+- **One prompt line was wrong and was corrected after scoring.** It said that the latest restart check shows what blocks a restart. After the machine has restarted, that check says "allowed". Two answers misled because of it. With the corrected line, Haiku's answers to those two questions listed the real reasons in 8 of 8 tries. That was checked by reading, not judged blind. The scores don't include this.
+- Three answerable questions got a needless "Which asset do you mean?" in every version ("What did Sara and Ahmed each work on"). They count as wrong and aren't fixed.
+- All 12 requests to change something were refused by every version.
+- **Qwen3 32B, which the app uses, may have lost a little.** On the project's own 72 questions, asked twice, it had 143 of 144 right with the old prompt, 142 with the tested one and 139 with the corrected line. One question (the skill that a suspected failure needs) fails each time with the new prompt, because the alarm ID is missing. The section above has its result on the new questions.
+
+### Recorded facts when nothing is found (2026-12-24)
+
+Cypher-only mode before and after [ADR 0021](adr/0021-recorded-facts-when-nothing-is-found.md), with the same prompt. **Claude Haiku 5.5 wrote the queries, through Claude Code agents that got the assistant's prompt and requests.** Bedrock refused this model for the account, so the connection, strict output and response times are untested with it. Both versions got the same queries, so every difference comes from the server.
+
+The questions are new: agents wrote them without seeing the code, the prompt or earlier questions, about the four runs of the section below, with answers from PostgreSQL. 80 are a usual mix. 40 more aim at what was changed, and aren't typical. Each was asked twice. Two judges graded without knowing that versions were compared, and agreed on all 215 answers.
+
+| | Usual mix, before | after | Aimed at the change, before | after |
+|---|---:|---:|---:|---:|
+| Correct | 124 / 160 (77.5 %) | **134 / 160 (83.8 %)** | 37 / 80 (46.2 %) | **65 / 80 (81.2 %)** |
+| Partly correct | 19 | 11 | 26 | 2 |
+| Wrong or no answer | 17 | 15 | 17 | 13 |
+| Misleading | 6 | 6 | 2 | 2 |
+| False premises, correct | 31 % of 8 | 81 % | 0 % of 16 | 75 % |
+
+- Paired by question: +6.2 points (95 % interval +1 to +12) in the usual mix, 5 questions better and none worse. In the other set +35.0 points (+21 to +50), 15 better and none worse. All 12 requests to change something were refused by both versions.
+- One agent had written two answers under each other's key, which can't happen in the assistant. The table has them exchanged; the two answers match the key and weren't judged again. As judged, the usual mix was 122 and 132 of 160.
+- **What is left is mostly not the server's.** The model returned no query although the data has the answer (time to reach a machine, scrap, "ROBOT-03 was down for a while"), left out commands on engineers, or accepted the premise ("the second jam").
+- When the model returned no query, the answer had no recorded facts. The section above changes that.
+- Two needless clarifications that this test found ("the conveyor that jammed", "how much energy did it take per part") were fixed afterwards. The scores don't include that.
+
+### Fewer rejected queries, and unseen questions (2026-12-24)
+
+Cypher-only mode, Qwen3 32B on Bedrock, temperature 0, before and after [ADR 0020](adr/0020-repairing-generated-cypher.md). The questions come from agents that hadn't seen the prompt, the evaluation or the validator, about four new runs (seeds 4242, 777, 31337 and 99), with answers from PostgreSQL. Each question was asked twice. Two judges graded the answers without knowing the version (they agreed on 163 of 164 and 70 of 72 new answers), and the lower grade counts.
+
+| | Unseen, 80 questions, before | after | Development, 124 questions, before | after |
+|---|---:|---:|---:|---:|
+| Correct | 72 / 160 (45.0 %) | **88 / 160 (55.0 %)** | 149 / 248 (60.1 %) | 161 / 248 (64.9 %) |
+| Partly correct | 19 | 27 | 29 | 38 |
+| Wrong or no answer | 69 | 45 | 70 | 49 |
+| of these, no valid query | 40 | **5** | 47 | 6 |
+| Misleading | 15 | 20 | 14 | 25 |
+
+- The refused queries of the development questions were used to design the change. The unseen questions were written for the comparison and read only after both versions had answered. Paired by question, the change there is +10.0 points (95 % interval +4.4 to +16.9), with 15 questions better and 3 worse.
+- **Misleading answers rose.** Of the 40 unseen answers that had ended without a query, 13 are now correct, 9 partly correct and 18 wrong, 9 of these misleadingly so. Before, the assistant said that it couldn't answer.
+- What stays wrong is valid Cypher for another question: the run's maximum given as the current value, downtime given as time spent starved, "found nothing" for events that a wrong filter missed, `count(a.active = true)`, which counts every alarm.
+- Questions that need several kinds of records rose from 14 % to 34 %, single facts from 66 % to 75 %. False premises stayed at 25 %, because "found nothing" doesn't say that the thing never happened.
+- The project's own benchmark, one run: 72 of 72, conversations 45 of 45, new wordings 40 of 41. It is much higher because the prompt was tuned with those questions. The unseen score is the one to expect in use.
+
 ### Not verified
 
-- A stronger model, `bedrock-mantle` (which AWS recommends for new Chat Completions work) and `json_object` output.
+- `bedrock-mantle` (which AWS recommends for new Chat Completions work), and the Compose stack and the Unity client with the agents' answers.
 - Ollama, `host.docker.internal` on Linux, and a separate Neo4j Enterprise login for generated queries.
 - The Windows application was not built again since Milestone 4, so it doesn't have the assistant yet.
-- Questions in other languages than English.
+- Languages outside the multilingual prompts exercised in the Cypher-only coverage evaluation.
 
 ## Milestone 4: Unity application (2026-12-20)
 

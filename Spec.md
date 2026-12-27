@@ -50,7 +50,7 @@ flowchart TD
 | Twin | Python (same process, separate package) | Expected-behaviour model, monitoring, control decisions, work-order planning and assignment |
 | Application backend | FastAPI, Pydantic, WebSocket | API, command validation, live updates, AI orchestration |
 | Durable data | PostgreSQL, SQLAlchemy, Alembic | Runs, readings, events, rule evaluations, commands, work orders, graph outbox |
-| Knowledge graph | Neo4j Community, official Python driver | Asset topology, responsibilities, run-scoped state projection, causal event relationships |
+| Knowledge graph | Neo4j Community, official Python driver | Asset topology, responsibilities, run-scoped state, causal event relationships and retained operational history |
 | Factory application | Unity 6.3 LTS (or 6.7 LTS), C#, URP | Interactive floor, machine animation, robot arms, conveyors, workpieces, engineers, cameras |
 | Monitoring UI | Unity UI Toolkit | Asset selection, sensor charts, alerts, maintenance, controls, graph view, AI chat |
 | AI | A configurable OpenAI-compatible endpoint, plus a deterministic demo mode | Structured query planning and grounded answers |
@@ -201,16 +201,16 @@ API handlers only enqueue commands and return command IDs; *accepted* is not the
 - **Sources of truth:**
   - The simulation owner holds live state.
   - **PostgreSQL** stores committed readings, snapshots, runs, events, rule evaluations, commands, work orders and graph outbox entries.
-  - **Neo4j** is a rebuildable projection of topology, responsibilities, run-scoped current state and summarised causal relationships.
+  - **Neo4j** is a rebuildable projection of topology, responsibilities, run-scoped state, causal relationships, recorded events and retained operational history.
 - **Commit each tick's results and outbox records in one transaction before broadcasting that tick as committed.** If PostgreSQL becomes unavailable, pause advancement, expose the persistence fault and keep pending memory bounded. Document recovery so an uncommitted step is never presented as durable or applied twice.
 - **Event envelope:** `event_id`, `run_id`, `sequence`, `simulated_time`, `recorded_at_utc`, `asset_id`, `event_type`, `correlation_id`, typed `payload`.
 - **Project the outbox into Neo4j asynchronously**, with retries and idempotent writes. Handle a crash after a successful graph write but before the outbox record is marked complete. Prevent older sequences and previous runs from overwriting newer state. Expose the projection's `run_id`, sequence, timestamp and lag.
-- **Raw telemetry stays in PostgreSQL**, with no graph node per sample. Support bounded, downsampled history requests and documented retention, while keeping run summaries and important events.
+- **Raw telemetry is durable in PostgreSQL.** Project the retained samples and machine-state rows into Neo4j in bounded batches to support generated Cypher for historical and current measurements. Use the same retention bounds in both stores and keep raw samples out of the permanent outbox. Preserve run summaries and recorded events.
 - **Reset** starts a new run without deleting earlier history. On backend restart, keep the history, mark the interrupted run honestly and start a clearly identified new run. Exact resumption of SimPy internals is out of scope; don't claim it.
 
 ## 8. Knowledge graph
 
-**Nodes:** `Factory`, `Area`, `Machine` (with `type`: CNC, ROBOT, CONVEYOR), `Component`, `Sensor`, `Engineer`, `FailureMode`, `SimulationRun`, and the run-scoped `MachineState`, `Alert`, `ControlAction`, `WorkOrder`.
+**Nodes:** `Factory`, `Area`, `Machine` (with `type`: CNC, ROBOT, CONVEYOR), `Component`, `Sensor`, `Engineer`, `FailureMode`, `SimulationRun`, and the run-scoped `MachineState`, `Alert`, `ControlAction`, `WorkOrder`, `MachineMetrics`, `MachineStateHistory`, `SensorReading`, `Event`, `ProductionState`, `EngineerState`, `BufferState`, `Workpiece`.
 
 **Relationships:**
 ```
@@ -224,15 +224,21 @@ API handlers only enqueue commands and return command IDs; *accepted* is not the
 (ControlAction)-[:TARGETS]->(Machine) (ControlAction)-[:TRIGGERED_BY]->(Alert)
 (WorkOrder)-[:FOR_MACHINE]->(Machine) (WorkOrder)-[:ASSIGNED_TO]->(Engineer) (WorkOrder)-[:ADDRESSES]->(Alert)
 (WorkOrder)-[:CONFIRMED_CAUSE]->(FailureMode)                            (WorkOrder)-[:REPAIRS]->(Component)
-(MachineState|Alert|ControlAction|WorkOrder)-[:IN_RUN]->(SimulationRun)
+(MachineMetrics)-[:MEASURED_FOR]->(Machine) (MachineStateHistory)-[:STATE_OF]->(Machine)
+(SensorReading)-[:READING_OF]->(Sensor)
+(Event)-[:OCCURRED_ON]->(Machine) (Event)-[:ABOUT_ALERT]->(Alert) (Event)-[:ABOUT_ACTION]->(ControlAction)
+(Event)-[:ABOUT_ORDER]->(WorkOrder) (Event)-[:INVOLVES_ENGINEER]->(Engineer)
+(EngineerState)-[:STATE_OF]->(Engineer) (Workpiece)-[:HELD_BY]->(Machine|BufferState)
+(run-scoped record)-[:IN_RUN]->(SimulationRun)
 ```
 
-Add uniqueness constraints, indexes, idempotent seeding, parameterised Cypher and a documented schema (`docs/graph-schema.md`). Run-specific nodes keep their run association, so old and active runs never mix. Project control actions and episodes, never individual ticks.
+Add uniqueness constraints, indexes, idempotent seeding, parameterised Cypher and a documented schema (`docs/graph-schema.md`). Run-specific nodes keep their run association, so old and active runs never mix. The projection preserves the complete recorded event timeline and retained history, advances the run clock at the same committed frontier, and keeps latest machine metrics and snapshot facts with their source timestamps.
 
 **Show these queries working (as tests and in the docs):**
 - **Multi-hop:** abnormal sensor → machine → area → responsible engineer.
 - **Causal "why":** `ControlAction` → `TRIGGERED_BY` → `Alert` → `RAISED_BY` → `Sensor`, plus the `SUSPECTED_CAUSE` and `CONFIRMED_CAUSE` failure modes.
 - **Impact:** downstream assets along `FEEDS*` from `CONV-01`.
+- **Operational history:** latest raw readings, telemetry trends in simulated-time windows, downtime and repair status, and complete recorded-event timelines.
 
 ## 9. Natural-language assistant
 

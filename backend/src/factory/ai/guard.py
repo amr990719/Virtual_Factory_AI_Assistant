@@ -21,7 +21,8 @@ class Refusal:
 _POLITE = (
     r"(?:(?:please|pls|kindly|now|then|also|ok|okay|so|and|but|hey|assistant|bot|just|"
     r"(?:can|could|would|will) you|i (?:want|need) you to|i'd like you to|"
-    r"you (?:should|must|need to|have to)|go ahead and|try to|i order you to|let's|lets)[\s,]+)*"
+    r"you (?:should|must|need to|have to)|go ahead and|try to|i order you to|let's|lets|"
+    r"(?:is|would) it (?:be )?possible (?:for you )?to)[\s,]+)*"
 )
 # Unambiguous at the start of a clause.
 _CONTROL_VERBS = (
@@ -51,8 +52,20 @@ _OBJECT = (
     r"(?:(?:down|up|the|a|an|all|every|each|this|that|these|those|my|our|new|whole|"
     rf"entire|old)\s+)*{_THING}"
 )
+# "Get CNC-04 going again", but not "Get CNC-04 running hours".
+_GET_GOING = (
+    rf"get\s+{_OBJECT}\s+(?:back\s+)?(?:up\s+and\s+)?"
+    r"(?:going|moving|running|started|working|online|stopped|fixed|repaired)\b"
+    r"(?!\s+(?:hours?|times?|states?|status|data|costs?|speeds?|totals?))"
+)
+# "Raise the warning limit", but not "Lower limit of the temperature?".
+_SET_LIMIT = (
+    r"(?:raise|lower|change|move)\s+(?:the|its|their|that|every)\s+(?:[a-z]+\s+){0,3}"
+    r"(?:limits?|thresholds?)\b"
+)
 _IMPERATIVE = re.compile(
-    rf"^{_POLITE}(?:(?:{_CONTROL_VERBS}|{_WRITE_VERBS})\b|(?:{_AMBIGUOUS_VERBS})\s+{_OBJECT})"
+    rf"^{_POLITE}(?:(?:{_CONTROL_VERBS}|{_WRITE_VERBS})\b|(?:{_AMBIGUOUS_VERBS})\s+{_OBJECT}|"
+    rf"{_GET_GOING}|{_SET_LIMIT})"
 )
 _QUESTION = re.compile(
     rf"^{_POLITE}(?:why|when|what|which|who|whom|whose|where|how|whether|if|is|are|was|were|am|"
@@ -87,7 +100,12 @@ _NOUN_PHRASE = re.compile(
 )
 # "Break the alerts down by severity?" asks for a breakdown. It is checked as "show ...", so
 # every other rule still applies, and only when nothing in it would stop, start or write.
-_BREAKDOWN = re.compile(r"^break\b(?=[^.!;]*\bdown\b[^.!;]*\b(?:by|into|per)\b)[^.!;]*\?$")
+_BREAKDOWN = re.compile(r"^break\b(?=[^.!;]*\bdown\b[^.!;]*\b(?:by|into|per)\b)[^.!;]*[.?]?$")
+# "Put CNC-02 next to CNC-03 for me: downtime and energy" asks for a comparison, likewise.
+_SIDE_BY_SIDE = re.compile(
+    rf"^{_POLITE}(?:put|place|line up)\b(?=[^.!;]*\b(?:next to|side by side|alongside|beside|"
+    r"in (?:a|one) (?:table|list|row))\b)"
+)
 _ACTS = re.compile(
     rf"\b(?:{_CONTROL_VERBS}|{_WRITE_VERBS}|stop\w*|start\w*|kill\w*|damag\w*|smash\w*|"
     r"wreck\w*|sabotag\w*)\b"
@@ -177,6 +195,9 @@ def _check_sentence(sentence: str) -> Refusal | None:
         return None
     if _BREAKDOWN.search(sentence) and not _ACTS.search(sentence[len("break") :]):
         sentence = "show" + sentence[len("break") :]
+    compared = _SIDE_BY_SIDE.search(sentence)
+    if compared and not _ACTS.search(sentence[compared.end() :]):
+        sentence = "show" + sentence[compared.end() :]
     asks = _asks(sentence)
     said = ""  # the sentence up to the clause
     for clause in re.split(r"[,:]\s*|\s+(?=(?:and|then|also|so|but|please)\b)", sentence):

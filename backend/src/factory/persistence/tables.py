@@ -75,6 +75,7 @@ readings = Table(
     Column("sampled_at", Double),
     Column("expected", Double),  # the twin's model, not a measurement
 )
+Index("ix_readings_run_sequence", readings.c.run_id, readings.c.sequence)
 
 asset_states = Table(
     "asset_states",
@@ -93,6 +94,7 @@ asset_states = Table(
     Column("downtime_s", Double, nullable=False),
     Column("energy_kwh", Double, nullable=False),
 )
+Index("ix_asset_states_run_sequence", asset_states.c.run_id, asset_states.c.sequence)
 
 snapshots = Table(
     "snapshots",

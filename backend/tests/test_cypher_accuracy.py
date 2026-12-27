@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from cypher_accuracy import compare, same_value
+from cypher_accuracy import compare, compare_parts, same_value
 
 
 def node(label: str, **properties: Any) -> dict[str, Any]:
@@ -149,3 +149,22 @@ def test_duplicates_count() -> None:
 def test_expected_rows_of_different_widths_are_a_mistake() -> None:
     with pytest.raises(ValueError):
         compare([["a"], ["a", 1]], [{"x": "a"}, {"x": "a"}], ordered=False)
+
+
+def test_a_divided_question_needs_all_of_its_facts() -> None:
+    expected = [["CNC-01", 97.0, "Omar"]]
+    machine = [{"machine": "CNC-01", "downtime_s": 97.0}]
+    assert compare_parts(expected, [machine, [{"engineer": "Omar"}]], False) is None
+    assert compare_parts(expected, [machine, [{"engineer": "Sara"}]], False) is not None
+    assert compare_parts(expected, [machine, []], False) is not None
+    assert compare_parts(expected, [[{"a": "CNC-01", "b": 97.0, "c": "Omar"}], []], False) is None
+
+
+def test_the_rows_of_a_divided_question_may_be_apart() -> None:
+    parts = [[{"machine": m, "n": n}] for m, n in MACHINES]
+    assert compare_parts(MACHINES, parts, False) is None
+    assert compare_parts(MACHINES, parts[:2], False) is not None
+    with_total = [[*row, 4] for row in MACHINES]
+    rows = [{"machine": m, "n": n} for m, n in MACHINES]
+    assert compare_parts(with_total, [rows, [{"n": 4}]], False) is None
+    assert compare_parts(with_total, [rows, [{"n": 5}]], False) is not None

@@ -1,7 +1,7 @@
 """What the knowledge graph needs to know about a step, in the form stored in the outbox.
 
-A step that changes nothing the graph shows has no outbox row: the graph gets state changes and
-episodes, never ticks or samples.
+A step that produces no durable causal change has no outbox row. The projector obtains raw
+samples, the run clock, other events and operational snapshots from their PostgreSQL tables.
 """
 
 from typing import Any
@@ -121,7 +121,7 @@ def step_payload(record: StepRecord, previous: dict[str, MachineKey]) -> Payload
                 episode_id=None,
                 action=command.action,
                 value=next((v for v in command.parameters.values() if v is not None), None),
-                reason="requested by an operator",
+                reason=None,  # the controls don't ask for one, and the projector says so
                 alert_id=None,
             )
     return payload or None

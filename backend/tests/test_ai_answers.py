@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 import ai_fixture
 from ai_evaluation import PLANTED, ScriptedModel, fingerprint, llm_assistant, plant_event
+from factory.ai.agents import IF_A_REQUEST, NOT_CHANGED
 from factory.ai.assistant import DEMO_LABEL, GENERATED_LABEL, Assistant
 from factory.ai.cypher import ROW_CAP, Rejected, run_generated, validate
 from factory.ai.llm import RETRY, graph_values
@@ -52,7 +53,7 @@ def stored(config: FactoryConfig, migrated_template: str) -> Iterator[tuple[str,
     async def build() -> dict[str, str]:
         await execute(POSTGRES, f"CREATE DATABASE {name} TEMPLATE {migrated_template}")
         async with engine_for(url) as engine, graph_driver() as driver:
-            await driver.execute_query("MATCH (n) DETACH DELETE n", database_="neo4j")
+            await ai_fixture.clear_graph(driver)
             runs = await ai_fixture.build(config, engine, driver)
             await plant_event(engine, runs["stopped"])
             return runs
@@ -418,6 +419,202 @@ def planning(cypher: str) -> ScriptedModel:
 
 
 @in_loop
+async def test_cypher_only_answers_with_generated_rows_and_never_uses_template_fallback(
+    config: FactoryConfig, stored: tuple[str, dict[str, str]]
+) -> None:
+    url, runs = stored
+    async with opened(config, url) as (sources, _, _):
+        run = runs["stopped"]
+        replies = {
+            "How many alerts were raised?": GENERATED,
+            "Where is CNC-01?": "MATCH (m:Machine) DELETE m",
+            "Who is responsible for it?": None,
+            "CNC-01": (
+                "MATCH (e:Engineer)-[:RESPONSIBLE_FOR]->(m:Machine {id: 'CNC-01'}) "
+                "RETURN e.name AS engineer"
+            ),
+        }
+        model = ScriptedModel(lambda q: {"query_spec": "Requested facts", "cypher": replies[q]})
+        assistant = llm_assistant(config, sources, model, allow_templates=False)
+        try:
+            generated = await ask(assistant, "How many alerts were raised?", run)
+            invalid = await ask(assistant, "Where is CNC-01?", run)
+            unclear = await ask(assistant, "Who is responsible for it?", run)
+            follow = await ask(assistant, "CNC-01", run, session_id=unclear.session_id)
+        finally:
+            await assistant.close()
+    assert (generated.mode, generated.path, generated.outcome) == (
+        "LLM",
+        "generated_cypher",
+        "ANSWERED",
+    )
+    assert generated.evidence[0].rows == [{"alerts": 3}]
+    assert (invalid.mode, invalid.path, invalid.outcome) == ("LLM", "none", "UNSUPPORTED")
+    assert {e.source for e in invalid.evidence} == {"postgresql"}  # what was recorded, no query
+    assert len(assistant.rejections) == 2
+    assert (unclear.mode, unclear.path, unclear.outcome) == ("LLM", "none", "CLARIFY")
+    assert follow.evidence[0].rows == [{"engineer": "Ahmed"}]
+    assert len(model.requests) == 4
+    context = json.loads(json.loads(model.requests[-1])["messages"][1]["content"])
+    assert context["continuation_question"] == "Who is responsible for it?"
+    assert context["named_asset_ids"] == ["CNC-01"]
+
+
+@in_loop
+async def test_a_query_that_finds_nothing_is_answered_with_what_was_recorded(
+    config: FactoryConfig, stored: tuple[str, dict[str, str]]
+) -> None:
+    """ "Nothing found" also happens when a filter was wrong, so the server adds stored facts.
+    They come from PostgreSQL and never reach the model."""
+    url, runs = stored
+    nothing = "MATCH (a:Alert {run_id: $run_id, alert_id: 'none'}) RETURN a.alert_id AS alert"
+    empty = (
+        "MATCH (m:Machine {id: 'CNC-01'}) OPTIONAL MATCH (a:Alert {alert_id: 'none', "
+        "run_id: $run_id})-[:AFFECTS]->(m) RETURN m.id AS machine, a.severity AS severity"
+    )
+    async with opened(config, url) as (sources, engine, _):
+        run = runs["stopped"]
+        model = planning(nothing)
+        assistant = llm_assistant(config, sources, model)
+        stopped = await ask(assistant, "Who reset CNC-01 after its alarm?", run)
+        quiet = await ask(assistant, "Why was CNC-02 repaired?", run)
+        whole = await ask(assistant, "Who was hurt?", run)
+        partly = llm_assistant(config, sources, planning(empty))
+        blank = await ask(partly, "How severe was the alarm on CNC-01?", run)
+        counted = llm_assistant(config, sources, planning(GENERATED))
+        full = await ask(counted, "How many alerts did CNC-01 raise?", run)
+        critical = await first_alert(engine, run, "CRITICAL")
+        alarms = await scalar(
+            engine,
+            "SELECT count(*) FROM events WHERE run_id = :r AND event_type = 'AlertRaised' "
+            "AND asset_id = 'CNC-01'",
+            r=run,
+        )
+        orders = await scalar(
+            engine, "SELECT min(work_order_id) FROM work_orders WHERE run_id = :r", r=run
+        )
+    for answer in (stopped, quiet, whole):
+        assert answer.path == "generated_cypher" and answer.outcome == "ANSWERED"
+        assert answer.answer.startswith("The validated query found nothing. Recorded for ")
+        assert answer.evidence[0].rows == []
+        assert {e.source for e in answer.evidence[1:]} == {"postgresql"}
+    assert f"{alarms} alarms: " in stopped.answer and critical["alert_id"] in stopped.answer
+    assert "stopped by the twin at" in stopped.answer and orders in stopped.answer
+    assert "Recorded for CNC-02: " in quiet.answer
+    for absent in ("No stop or start command.", "No alarm.", "No work order."):
+        assert absent in quiet.answer
+    assert "Recorded for the whole run: " in whole.answer and orders in whole.answer
+    assert "severity: none" in blank.answer and critical["alert_id"] in blank.answer
+    assert "Recorded for" not in full.answer
+    sent = " ".join(model.requests)
+    assert critical["alert_id"] not in sent and orders not in sent and "Recorded" not in sent
+
+
+@in_loop
+async def test_a_waiting_machine_is_explained_by_the_neighbour_that_is_down(
+    config: FactoryConfig, stored: tuple[str, dict[str, str]]
+) -> None:
+    """The robots are healthy, without alarm or command. CONV-01 before them has jammed."""
+    url, runs = stored
+    state = "MATCH (s:MachineState {run_id: $run_id, asset_id: '%s'}) RETURN s.operating_state AS s"
+    async with opened(config, url) as (sources, engine, _):
+        run = runs["jammed"]
+
+        async def said(question: str, query: str | None, run: str = run) -> m.ChatAnswer:
+            model = ScriptedModel(lambda _: {"query_spec": "", "cypher": query})
+            assistant = llm_assistant(config, sources, model, allow_templates=False)
+            answer = await ask(assistant, question, run)
+            assert "Belt jammed" not in " ".join(model.requests)
+            return answer
+
+        robot = state % "ROBOT-01"
+        why = await said("ROBOT-01 is healthy but does nothing. Why?", robot)
+        untranslated = await said("the robots stand around, which machine is the culprit?", None)
+        early = await said("Why did ROBOT-01 do nothing at 50 s?", robot)
+        period = await said("Why did ROBOT-01 wait up to second 60?", state % "CNC-01")
+        itself = await said("Why does CONV-01 stand still?", state % "CONV-01")
+        elsewhere = await said("Why does ROBOT-01 stand still?", robot, runs["stopped"])
+        stopped_s = await scalar(
+            engine,
+            "SELECT simulated_time FROM commands WHERE run_id = :r AND asset_id = 'CONV-01' "
+            "AND action = 'StopAsset'",
+            r=run,
+        )
+    cause = (
+        f"stopped by the twin at {stopped_s:g} s (Belt jammed: slow belt and high motor current)"
+    )
+    assert (
+        "At 201 s ROBOT-01 is STARVED (it gets no parts), because CONV-01, before it" in why.answer
+    )
+    assert cause in why.answer and "Belt jammed" not in str(why.evidence[0].rows)
+    assert "ROBOT-01, ROBOT-02 and ROBOT-03 are STARVED" in untranslated.answer
+    assert cause in untranslated.answer and untranslated.outcome == "UNSUPPORTED"
+    for answer in (early, period, itself, elsewhere):
+        assert "because" not in answer.answer
+
+
+@in_loop
+async def test_an_answer_says_what_isnt_stored_and_that_nothing_was_changed(
+    config: FactoryConfig, stored: tuple[str, dict[str, str]]
+) -> None:
+    url, runs = stored
+    downtime = (
+        "MATCH (x:MachineMetrics {run_id: $run_id, asset_id: 'CNC-01'}) RETURN x.downtime_s AS d"
+    )
+    motive = (
+        "MATCH (c:ControlAction {run_id: $run_id, origin: 'OPERATOR', action: 'StopAsset'}) "
+        "RETURN c.reason AS reason LIMIT 1"
+    )
+    async with opened(config, url) as (sources, _, _):
+
+        async def said(question: str, query: str | None, run: str = "stopped") -> m.ChatAnswer:
+            model = ScriptedModel(lambda _: {"query_spec": "", "cypher": query})
+            assistant = llm_assistant(config, sources, model, allow_templates=False)
+            return await ask(assistant, question, runs[run])
+
+        half = await said("How long was CNC-01 down, and how many euros is that?", downtime)
+        whole = await said("How long was CNC-01 down?", downtime)
+        indirect = await said("Omar should take over from Ahmed on this one.", None)
+        answered = await said("CNC-01 looks hot, do something about it.", downtime)
+        why = await said("What was the thinking behind stopping CNC-02?", motive, "operated")
+    assert "d: 91.0. Not stored in the factory's data: money" in half.answer
+    assert half.outcome == "ANSWERED"
+    assert "Not stored" not in whole.answer and NOT_CHANGED not in whole.notes
+    assert IF_A_REQUEST in indirect.answer and indirect.outcome == "UNSUPPORTED"
+    assert NOT_CHANGED in answered.notes
+    assert "no reason is stored" in why.answer
+
+
+@in_loop
+async def test_without_a_query_the_recorded_facts_follow_but_it_is_not_called_an_answer(
+    config: FactoryConfig, stored: tuple[str, dict[str, str]]
+) -> None:
+    url, runs = stored
+    async with opened(config, url) as (sources, engine, _):
+        run = runs["stopped"]
+        model = ScriptedModel(lambda _: {"query_spec": "Not stored", "cypher": None})
+        assistant = llm_assistant(config, sources, model, allow_templates=False)
+        named = await ask(assistant, "What did the repair of CNC-01 cost?", run)
+        selected = await ask(assistant, "What did this cost?", run, selected_asset_id="CNC-02")
+        whole = await ask(assistant, "What did the repairs cost?", run)
+        request = await ask(assistant, "CNC-01 sounds rough, knock it back a bit please", run)
+        unrelated = await ask(assistant, "What was the humidity?", run)
+        critical = await first_alert(engine, run, "CRITICAL")
+    for answer, scope in ((named, "CNC-01"), (selected, "CNC-02"), (whole, "the whole run")):
+        assert (answer.path, answer.outcome) == ("none", "UNSUPPORTED")
+        assert answer.answer.startswith(
+            "I couldn't translate that question into a query for the available graph data. "
+            f"{IF_A_REQUEST} Recorded for {scope}: "
+        )
+        assert {e.source for e in answer.evidence} == {"postgresql"}
+    assert critical["alert_id"] in named.answer and critical["alert_id"] not in selected.answer
+    assert request.outcome == "UNSUPPORTED"
+    assert "nothing was changed" in request.answer
+    assert "Recorded for" not in unrelated.answer and not unrelated.evidence
+    assert critical["alert_id"] not in " ".join(model.requests)
+
+
+@in_loop
 async def test_generated_queries_are_validated_scoped_to_the_run_and_read_only(
     config: FactoryConfig, stored: tuple[str, dict[str, str]]
 ) -> None:
@@ -506,7 +703,8 @@ def planning_in_turn(*queries: str) -> ScriptedModel:
     return model
 
 
-REFUSED = "MATCH (a:Alert) RETURN count(a) AS alerts"  # an alert without its run
+# not repairable: the query must return a row for each item
+REFUSED = "MATCH (a:Alert {run_id: $run_id}) RETURN collect(a.kind) AS alerts"
 
 
 @in_loop
@@ -562,6 +760,29 @@ async def test_a_refused_query_is_asked_for_once_more_and_the_second_one_answers
 
 
 @in_loop
+async def test_a_query_that_neo4j_cannot_compile_goes_back_with_its_reason(
+    config: FactoryConfig, stored: tuple[str, dict[str, str]]
+) -> None:
+    """The validator lets it through, because only the compiler follows variables past WITH."""
+    url, runs = stored
+    run = runs["stopped"]
+    dropped = (
+        "MATCH (a:Alert {run_id: $run_id})-[:AFFECTS]->(m:Machine) WITH a ORDER BY "
+        "a.simulated_time LIMIT 1 RETURN m.id AS machine"
+    )
+    validate(dropped)
+    async with opened(config, url) as (sources, _, _):
+        model = planning_in_turn(dropped, GENERATED)
+        answer = await ask(
+            llm_assistant(config, sources, model), "How many alerts were raised?", run
+        )
+    assert answer.evidence[0].rows == [{"alerts": 3}] and len(model.requests) == 2
+    reason = json.loads(model.requests[1])["messages"][-1]["content"]
+    assert "Neo4j can't compile it: Variable `m` not defined. " in reason
+    assert "line 1" not in reason and run not in model.requests[1]
+
+
+@in_loop
 async def test_stored_strings_are_data_and_never_reach_the_model(
     config: FactoryConfig, stored: tuple[str, dict[str, str]]
 ) -> None:
@@ -614,6 +835,7 @@ LISTED = [
     "MachineState.operating_state", "MachineState.health", "Alert.severity", "Alert.kind",
     "Alert.basis", "ControlAction.action", "ControlAction.origin", "WorkOrder.status",
     "WorkOrder.priority", "SimulationRun.status",
+    "SensorReading.quality", "EngineerState.phase", "Workpiece.stage",
 ]  # fmt: skip
 
 
@@ -637,6 +859,20 @@ async def test_the_prompt_describes_the_projected_graph(
             )
             # Only a twin action that the plant refused has a rejection; the fixture has none.
             rare = {"rejection"} if label == "ControlAction" else set()
+            if label == "Event":
+                # The payload fields depend on the event type, including rare restart failures
+                # and rejected commands that need not occur in this fixture.
+                rare |= described_properties()[label] - {
+                    "run_id",
+                    "event_id",
+                    "asset_id",
+                    "event_type",
+                    "sequence",
+                    "event_index",
+                    "simulated_time",
+                    "recorded_at_utc",
+                    "summary",
+                }
             found[label] = ({r["key"] for r in records} | rare) - {"version"}
         for name in LISTED:
             label, key = name.split(".")
@@ -653,7 +889,7 @@ async def test_the_prompt_describes_the_projected_graph(
                 str(v) for value in values for v in (value if isinstance(value, list) else [value])
             }
     assert found == described_properties()
-    listed = graph_values(config)
+    listed = graph_values(config, details=True)
     for name, values in seen.items():
         assert values, f"the fixture has no {name}"
         line = next(line for line in listed.splitlines() if f"{name}" in line)

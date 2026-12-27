@@ -25,9 +25,20 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 import ai_fixture
 from cypher_accuracy import compare
 from factory.ai.cypher import ENDPOINTS, run_generated, validate
+from factory.ai.llm import (
+    ALL_DONE,
+    BACK_AT_FULL_SPEED,
+    PAST_PROBLEMS,
+    PAST_PROBLEMS_OF_ONE,
+    SEPARATE_PERIODS,
+    SLOWED_PERIOD,
+    YES_OR_NO,
+)
 from factory.domain.config import FactoryConfig
 from factory.domain.enums import COMPONENTS, AckStatus, AssetType
 from factory.domain.events import CommandRejected, ControlDecision, FactoryEvent
+from factory.graph.projector import OPERATOR_REASON
+from factory.graph.schema import RUN_LABELS
 from factory.persistence.outbox import machine_keys, step_payload
 from factory.runtime.session import SimulationSession
 from support.databases import POSTGRES, database_url, engine_for, execute, graph_driver, in_loop
@@ -37,7 +48,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.xdist_group("neo4j")]
 QUESTIONS = Path(__file__).parents[2] / "eval" / "ai_questions.yaml"
 
 CONFIG = Path(__file__).parents[1] / "config"
-RUN_SCOPED = ("MachineState", "Alert", "ControlAction", "WorkOrder")
+RUN_SCOPED = tuple(label for label in RUN_LABELS if label != "SimulationRun")
 ASSET_COMMANDS = {"SetSpeed", "SetCoolantBoost", "StopAsset", "StartAsset"}
 COMMAND_VALUE = {"SetSpeed": "speed_ratio", "SetCoolantBoost": "boost"}  # the one parameter
 
@@ -53,7 +64,7 @@ def stored(config: FactoryConfig, migrated_template: str) -> Iterator[tuple[str,
     async def build() -> dict[str, str]:
         await execute(POSTGRES, f"CREATE DATABASE {name} TEMPLATE {migrated_template}")
         async with engine_for(url) as engine, graph_driver() as driver:
-            await driver.execute_query("MATCH (n) DETACH DELETE n", database_="neo4j")
+            await ai_fixture.clear_graph(driver)
             return await ai_fixture.build(config, engine, driver)
 
     runs = asyncio.run(build())
@@ -179,8 +190,16 @@ async def test_simulation_runs_are_the_stored_runs(stored: tuple[str, dict[str, 
     async with opened(url) as (engine, driver):
         truth = await table(
             engine,
-            "SELECT run_id::text AS run_id, scenario_id, seed, status, started_at, "
-            "config_version FROM runs",
+            "SELECT r.run_id::text AS run_id, scenario_id, seed, status, started_at, ended_at, "
+            "last_sequence, simulated_time, config_version, "
+            "(SELECT min(sequence) FROM readings WHERE run_id=r.run_id) AS readings_from_sequence, "
+            "(SELECT min(simulated_time) FROM readings WHERE run_id=r.run_id) AS readings_from_s, "
+            "(SELECT min(sequence) FROM asset_states WHERE run_id=r.run_id) "
+            "AS states_from_sequence, "
+            "(SELECT min(simulated_time) FROM asset_states WHERE run_id=r.run_id) "
+            "AS states_from_s, "
+            "(SELECT max(sequence) FROM snapshots WHERE run_id=r.run_id) AS snapshot_sequence "
+            "FROM runs r",
         )
         nodes = await graph(driver, "MATCH (r:SimulationRun) RETURN properties(r) AS p")
         factory = await graph(driver, "MATCH (f:Factory) RETURN f.config_version AS version")
@@ -194,6 +213,14 @@ async def test_simulation_runs_are_the_stored_runs(stored: tuple[str, dict[str, 
             "seed": p["seed"],
             "status": p["status"],
             "started_at": datetime.fromisoformat(p["started_at_utc"]),
+            "ended_at": datetime.fromisoformat(p["ended_at_utc"]),
+            "last_sequence": p["last_sequence"],
+            "simulated_time": p["simulated_time"],
+            "readings_from_sequence": p["readings_from_sequence"],
+            "readings_from_s": p["readings_from_s"],
+            "states_from_sequence": p["states_from_sequence"],
+            "states_from_s": p["states_from_s"],
+            "snapshot_sequence": p["snapshot_sequence"],
         }
         for p in (n["p"] for n in nodes)
     }
@@ -203,6 +230,141 @@ async def test_simulation_runs_are_the_stored_runs(stored: tuple[str, dict[str, 
 
 
 # --- Alerts -------------------------------------------------------------------------------------
+
+
+@in_loop
+async def test_retained_readings_and_machine_history_match_postgresql(
+    stored: tuple[str, dict[str, str]],
+) -> None:
+    url, _ = stored
+    async with opened(url) as (engine, driver):
+        for label, relation, subject, table_name, key in (
+            ("SensorReading", "READING_OF", "Sensor", "readings", "sensor_id"),
+            ("MachineStateHistory", "STATE_OF", "Machine", "asset_states", "asset_id"),
+        ):
+            expected = await table(engine, f"SELECT * FROM {table_name}")
+            for row in expected:
+                row["run_id"] = str(row["run_id"])
+            nodes = await graph(
+                driver,
+                f"MATCH (n:{label})-[:{relation}]->(s:{subject}) "
+                "RETURN properties(n) AS p, s.id AS subject",
+            )
+            assert all(row["subject"] == row["p"][key] for row in nodes)
+
+            def identity(row: Row, field: str = key) -> tuple[str, str, int]:
+                return row["run_id"], row[field], row["sequence"]
+
+            actual = {identity(row["p"]): row["p"] for row in nodes}
+            truth = {identity(row): present(row) for row in expected}
+            assert len(actual) == len(nodes)
+            assert_same(actual, truth, label)
+        latest = await table(
+            engine,
+            "SELECT DISTINCT ON (run_id, asset_id) * FROM asset_states "
+            "ORDER BY run_id, asset_id, sequence DESC",
+        )
+        for row in latest:
+            row["run_id"] = str(row["run_id"])
+        metrics = await graph(driver, "MATCH (n:MachineMetrics) RETURN properties(n) AS p")
+    assert_same(
+        {(n["p"]["run_id"], n["p"]["asset_id"]): n["p"] for n in metrics},
+        {(r["run_id"], r["asset_id"]): present(r) for r in latest},
+        "latest machine metrics",
+    )
+
+
+@in_loop
+async def test_extended_events_and_snapshot_facts_match_postgresql(
+    stored: tuple[str, dict[str, str]],
+) -> None:
+    url, _ = stored
+    async with opened(url) as (engine, driver):
+        events = await table(engine, "SELECT * FROM events")
+        for event in events:
+            event["run_id"], event["event_id"] = str(event["run_id"]), str(event["event_id"])
+        nodes = await graph(driver, "MATCH (e:Event) RETURN properties(e) AS p")
+        actual = {n["p"]["event_id"]: n["p"] for n in nodes}
+        assert len(actual) == len(nodes) == len(events)
+        for event in events:
+            p = actual[event["event_id"]]
+            for name in (
+                "run_id",
+                "asset_id",
+                "event_type",
+                "sequence",
+                "simulated_time",
+                "correlation_id",
+                "summary",
+            ):
+                assert p.get(name) == event[name]
+            assert p["event_index"] == event["index"]
+            if event["event_type"] == "RuleEvaluated":
+                for key in ("rule_id", "triggered", "value", "threshold", "held_s"):
+                    assert p.get(key) == event["payload"][key]
+            if event["event_type"] == "WorkOrderChanged":
+                order = event["payload"]["work_order"]
+                assert p["work_order_id"] == order["work_order_id"]
+                assert p["work_order_status"] == order["status"]
+            check_described(
+                "Event",
+                p,
+                described("Event")
+                - {
+                    "run_id",
+                    "event_id",
+                    "asset_id",
+                    "event_type",
+                    "sequence",
+                    "event_index",
+                    "simulated_time",
+                    "recorded_at_utc",
+                    "summary",
+                },
+            )
+        runs = await table(
+            engine,
+            "SELECT run_id::text AS run_id, last_sequence, simulated_time, summary FROM runs",
+        )
+        production = await graph(driver, "MATCH (p:ProductionState) RETURN properties(p) AS p")
+        assert_same(
+            {n["p"]["run_id"]: n["p"] for n in production},
+            {
+                r["run_id"]: {
+                    "run_id": r["run_id"],
+                    "sequence": r["last_sequence"],
+                    "simulated_time": r["simulated_time"],
+                    **r["summary"]["production"],
+                }
+                for r in runs
+            },
+            "production",
+        )
+        snapshots = await table(
+            engine,
+            "SELECT DISTINCT ON (run_id) run_id::text AS run_id, sequence, "
+            "simulated_time, snapshot "
+            "FROM snapshots ORDER BY run_id, sequence DESC",
+        )
+        for label, section, key in (
+            ("EngineerState", "engineers", "engineer_id"),
+            ("BufferState", "buffers", "buffer_id"),
+            ("Workpiece", "workpieces", "part_id"),
+        ):
+            nodes = await graph(driver, f"MATCH (n:{label}) RETURN properties(n) AS p")
+            expected = {
+                (s["run_id"], row[key]): present(
+                    {
+                        **row,
+                        "run_id": s["run_id"],
+                        "sequence": s["sequence"],
+                        "simulated_time": s["simulated_time"],
+                    }
+                )
+                for s in snapshots
+                for row in s["snapshot"][section]
+            }
+            assert_same({(n["p"]["run_id"], n["p"][key]): n["p"] for n in nodes}, expected, label)
 
 
 @in_loop
@@ -442,7 +604,7 @@ async def test_control_actions_are_the_applied_asset_commands(
                 "origin": "OPERATOR",
                 "action": c["action"],
                 "value": value,
-                "reason": "requested by an operator",
+                "reason": OPERATOR_REASON,
                 "rejected": False,
                 "sequence": c["sequence"],
                 "simulated_time": c["simulated_time"],
@@ -774,6 +936,13 @@ async def test_run_scoped_nodes_never_connect_to_another_run(
         ("WorkOrder", "ASSIGNED_TO", "Engineer"),
         ("WorkOrder", "CONFIRMED_CAUSE", "FailureMode"),
         ("WorkOrder", "REPAIRS", "Component"),
+        ("MachineMetrics", "MEASURED_FOR", "Machine"),
+        ("MachineStateHistory", "STATE_OF", "Machine"),
+        ("SensorReading", "READING_OF", "Sensor"),
+        ("Event", "OCCURRED_ON", "Machine"),
+        ("Event", "INVOLVES_ENGINEER", "Engineer"),
+        ("EngineerState", "STATE_OF", "Engineer"),
+        ("Workpiece", "HELD_BY", "Machine"),
     }
     assert {(n["a"], n["type"], n["b"]) for n in neighbours} <= allowed
 
@@ -873,6 +1042,94 @@ async def test_generated_queries_give_the_answers_of_the_tables(
             results.append((query, run, compare(expected, rows, ordered)))
     assert [r for r in results if r[2] is not None] == []
     assert any(e for _, _, e, _ in cases if e and e[0][0] != 0), "the cases have answers"
+
+
+@in_loop
+async def test_the_pattern_for_past_problems_also_finds_those_that_are_over(
+    stored: tuple[str, dict[str, str]],
+) -> None:
+    """The prompt's own queries, against alarms and downtime counted in PostgreSQL. A machine that
+    was repaired must be among them: looking at its present state would miss it."""
+    url, runs = stored
+    over = 0
+    async with opened(url) as (engine, driver):
+        for run in runs.values():
+            facts = await table(
+                engine,
+                "SELECT s.asset_id, s.down, coalesce(e.alarms, 0) AS alarms, s.healthy FROM "
+                "(SELECT asset_id, count(*) FILTER (WHERE operating_state IN "
+                "('STOPPED', 'MAINTENANCE')) AS down, (array_agg(health || operating_state "
+                "ORDER BY sequence DESC))[1] = 'NORMALRUNNING' AS healthy "
+                "FROM asset_states WHERE run_id = :run GROUP BY asset_id) s LEFT JOIN "
+                "(SELECT asset_id, count(*) AS alarms FROM events WHERE run_id = :run "
+                "AND event_type = 'AlertRaised' GROUP BY asset_id) e USING (asset_id) "
+                "ORDER BY asset_id",
+                run=run,
+            )
+            troubled = [f for f in facts if f["alarms"] or f["down"]]
+            over += sum(f["healthy"] and f["alarms"] > 0 for f in troubled)
+            rows, _ = await run_generated(driver, validate(PAST_PROBLEMS), run)
+            assert rows == [
+                {"machine": f["asset_id"], "alarms": f["alarms"], "downtime_s": f["down"]}
+                for f in troubled
+            ]
+            one, _ = await run_generated(driver, validate(PAST_PROBLEMS_OF_ONE), run)
+            cnc = next(f for f in facts if f["asset_id"] == "CNC-01")
+            assert [r["had_problems"] for r in one] == [bool(cnc["alarms"] or cnc["down"])]
+            jobs = await table(
+                engine,
+                "SELECT count(*) AS n, count(*) FILTER (WHERE asset_id = 'CNC-01') AS cnc, "
+                "count(*) FILTER (WHERE status = 'COMPLETED') AS done "
+                "FROM work_orders WHERE run_id = :run",
+                run=run,
+            )
+            rows, _ = await run_generated(driver, validate(YES_OR_NO), run)
+            assert rows == [{"had_a_job": jobs[0]["cnc"] > 0, "jobs": jobs[0]["cnc"]}]
+            rows, _ = await run_generated(driver, validate(ALL_DONE), run)
+            assert rows == [{"jobs": jobs[0]["n"], "completed": jobs[0]["done"]}]
+    assert over, "some machine had problems and is healthy again"
+
+
+@in_loop
+async def test_the_prompts_queries_for_slowed_and_separate_periods_agree_with_the_tables(
+    stored: tuple[str, dict[str, str]],
+) -> None:
+    url, runs = stored
+    slowed = periods = 0
+    async with opened(url) as (engine, driver):
+        for run in runs.values():
+            for asset in ("CNC-01", "CNC-03", "CONV-02", "ROBOT-02"):
+                steps = await table(
+                    engine,
+                    "SELECT simulated_time AS at_s, operating_state AS state, "
+                    "speed_setpoint_ratio AS speed FROM asset_states "
+                    "WHERE run_id = :run AND asset_id = :asset ORDER BY sequence",
+                    run=run,
+                    asset=asset,
+                )
+                slow = [s["at_s"] for s in steps if s["state"] == "RUNNING" and s["speed"] < 1]
+                last = max((n for n, s in enumerate(steps) if s["speed"] < 1), default=None)
+                later = [] if last is None else steps[last + 1 :]
+                full = [s["at_s"] for s in later if s["state"] == "RUNNING"]
+                begins = sum(
+                    s["state"] == "STARVED" and (n == 0 or steps[n - 1]["state"] != "STARVED")
+                    for n, s in enumerate(steps)
+                )
+
+                async def one(query: str, run: str = run, asset: str = asset) -> Row:
+                    checked = validate(query.replace("CNC-01", asset))
+                    rows, _ = await run_generated(driver, checked, run)
+                    return rows[0]
+
+                assert await one(SLOWED_PERIOD) == {
+                    "seconds_slowed": len(slow),
+                    "from_s": min(slow, default=None),
+                    "to_s": max(slow, default=None),
+                }
+                assert await one(BACK_AT_FULL_SPEED) == {"full_speed_s": min(full, default=None)}
+                assert await one(SEPARATE_PERIODS) == {"periods": begins}
+                slowed, periods = slowed + bool(slow and full), periods + (begins > 1)
+    assert slowed and periods, "the fixture has a machine of each kind"
 
 
 @in_loop

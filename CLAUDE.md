@@ -42,7 +42,7 @@ If another virtual environment is active, unset `VIRTUAL_ENV` first.
 - `backend/src/factory/runtime/`: the simulation owner and wall-clock pacing.
 - `backend/src/factory/persistence/`: PostgreSQL tables, migrations, history, outbox.
 - `backend/src/factory/graph/`: the Neo4j projection and its queries.
-- `backend/src/factory/ai/`: the assistant: guard, router, plans, Cypher validator, tools. See `docs/assistant.md`.
+- `backend/src/factory/ai/`: the assistant, a LangGraph workflow: `manager.py` decides who works next, `agents.py` has the specialists; also guard, router, plans, Cypher validator, tools. See `docs/assistant.md`.
 - `backend/src/factory/contract/`: what clients see. Documented in `docs/contract/`.
 - `backend/src/factory/api/`: FastAPI, the live WebSocket and the process that hosts it all.
 - `backend/tests/capture_recordings.py`: records the Unity tests' runs. Rerun after changing the plant, the twin or the contract.

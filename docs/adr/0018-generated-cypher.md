@@ -1,6 +1,6 @@
 # 0018: Checking generated Cypher
 
-**Status:** accepted, 2026-12-20. Validator rewritten 2026-12-21 after an independent review
+**Status:** accepted, 2026-12-20. Validator rewritten 2026-12-21 after an independent review. [0020](0020-repairing-generated-cypher.md) allows UNION and paths tied by an ID, and corrects some queries before the check. [0021](0021-recorded-facts-when-nothing-is-found.md) adds stored facts when a query finds nothing
 
 **Context.** In LLM mode the model may write a Cypher query when no template fits. Neo4j Community has no roles, so a read-only login isn't available, and the driver's read-routing flag doesn't stop writes on a single server.
 
@@ -14,7 +14,7 @@
 
 5. **Queries that can only find nothing are refused.** A step between two nodes whose labels are known must be one the graph has, in that direction (`ENDPOINTS`, checked against the projected graph by a test), and FEEDS needs a direction, because both its ends are machines. Otherwise a reversed relationship answers "found nothing", which reads like a true answer.
 
-A refused query goes back to the model once, with the validator's reason and nothing the run stored, inside the same time limit. If the second query is refused too, the demo router answers, and both rejections are noted in the answer and counted in the evaluation.
+A refused query goes back to the model once (twice since [0020](0020-repairing-generated-cypher.md)), with the validator's reason and nothing the run stored, inside the same time limit. If the second query is refused too, the demo router answers, and both rejections are noted in the answer and counted in the evaluation.
 
 **The prompt states the validator's rules.** It lists the allowed functions, the relationship types that may take several steps, and what is refused (SKIP, EXISTS, backticks, label tests, map projections). It describes the graph's properties as the projector writes them. `tests/test_ai_prompt.py` and a test against a projected graph keep the prompt, the validator and the graph in step: a rule that only one of them knows costs answers. A refusal of a read outside the subset no longer says that the query must only read: only writes do. *Added 2026-12-22.*
 
@@ -24,4 +24,8 @@ A refused query goes back to the model once, with the validator's reason and not
 
 The second round of the review found no leak, but a query that doubled a list twenty times stalled the event loop for 4 s, and a regular expression ran past the timeout. That is why work is counted.
 
-**Consequences.** Some correct read queries are refused, such as ones that need SKIP, `collect`, subqueries, unlabelled nodes or two unconnected paths. That is accepted: the validator must be simple enough to trust. If generated queries aren't worth the risk, `AI_ALLOW_GENERATED_CYPHER=false` switches them off.
+**Consequences.** Some correct read queries are refused, such as ones that need SKIP, `collect`, subqueries, unlabelled nodes or two paths that nothing ties together. That is accepted: the validator must be simple enough to trust. If generated queries aren't worth the risk, `AI_ALLOW_GENERATED_CYPHER=false` switches them off.
+
+**Cypher-only evaluation, 2026-12-23.** `AI_ALLOW_TEMPLATES=false` enables a dedicated LLM response contract with a brief query specification and a model-generated Cypher string. The assistant uses the same validator and execution path for every graph query. It reports an unsupported answer when planning or validation fails. The usual validator correction requests are bounded (two since 0020). This configuration requires a model and generated queries to be enabled. The hybrid configuration is the default.
+
+The validator also checks directly referenced properties of known node labels against `NODE_PROPERTIES` in `graph/schema.py`. A static topology node with a `run_id` constraint, a nonexistent property, or a variable reused with an incompatible label can otherwise yield an empty result without a Neo4j error. The validator reports these contradictions to the model through the existing correction path. Tests compare the registry with the documented and projected graph schema.

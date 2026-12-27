@@ -4,6 +4,7 @@ Needs the test databases. From backend/:  uv run python tests/capture_examples.p
 """
 
 import asyncio
+import sys
 import uuid
 from pathlib import Path
 from typing import Any
@@ -13,6 +14,9 @@ from factory.contract.publish import as_text
 from factory.persistence.migrate import migrate
 from support.app import make_settings, next_state, receive, serving
 from support.databases import POSTGRES, database_url, engine_for, execute, graph_driver, until
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "eval"))
+from ai_fixture import clear_graph
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "docs" / "contract" / "examples"
 REPAIR_AT_S = 360
@@ -85,7 +89,7 @@ async def main() -> None:
         async with engine_for(database_url(name)) as engine:
             await migrate(engine)
         async with graph_driver() as driver:
-            await driver.execute_query("MATCH (n) DETACH DELETE n", database_="neo4j")
+            await clear_graph(driver)
         found = await capture(database_url(name))
     finally:
         await execute(POSTGRES, f"DROP DATABASE {name} WITH (FORCE)")

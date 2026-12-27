@@ -209,6 +209,25 @@ class History:
             for row in rows
         ]
 
+    async def machine_states(self, run_id: str, at_s: float) -> tuple[float, dict[str, str]] | None:
+        """The last stored step up to that time, and each machine's operating state there. None
+        when it is no longer kept."""
+        a = t.asset_states.c
+        latest = (
+            select(func.max(a.sequence))
+            .where(a.run_id == run_id, a.simulated_time <= at_s)
+            .scalar_subquery()
+        )
+        query = select(a.asset_id, a.operating_state, a.simulated_time).where(
+            a.run_id == run_id, a.sequence == latest
+        )
+        async with transaction(self._engine) as db:
+            await _last_sequence(db, run_id)
+            rows = (await db.execute(query)).all()
+        if not rows:
+            return None
+        return rows[0].simulated_time, {row.asset_id: row.operating_state for row in rows}
+
     async def snapshot(self, run_id: str, at_s: float | None = None) -> m.Snapshot | None:
         """The last stored snapshot up to that time. Not every step has one."""
         s = t.snapshots.c

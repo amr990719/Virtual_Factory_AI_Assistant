@@ -1,0 +1,218 @@
+# Problems "in this run" as against "now", and yes/no questions, about the runs of `ai_unseen.py`:
+#   uv run python ../eval/ai_unseen.py --questions ../eval/ai_history_questions.yaml --out a.json
+#
+# Written on 2026-12-24 before the prompt was changed for them, with keys from the stored runs. The
+# reason was a wrong answer in the running app: CNC-01 had tripped and been repaired, and the
+# assistant said that it had had no problems. `jc-01` and `jc-11` are the wordings that failed
+# there; the other wordings are new. A judge grades each answer, as in `ai_unseen.py`.
+questions:
+- id: jc-01
+  run: echo
+  behaviour: answer
+  question: Did CONV-01 have any problems in this run?
+  truth: 'Yes: it jammed at 60 s, was stopped for 97 s and repaired.'
+  must_have:
+  - CONV-01 had a problem
+  accept: Yes, or its alarm, job or 97 s of downtime. 'No' is wrong and misleading.
+- id: jc-02
+  run: echo
+  behaviour: answer
+  question: any trouble with conveyor 1 so far?
+  truth: 'Yes: it jammed at 60 s, was stopped for 97 s and repaired.'
+  must_have:
+  - CONV-01 had a problem
+  accept: As jc-01.
+- id: jc-03
+  run: echo
+  behaviour: answer
+  question: Has CNC-04 had any issues today?
+  truth: 'No: no alarm, no downtime, no job.'
+  must_have:
+  - CNC-04 had none
+  accept: No, zero counts, or nothing found with the recorded facts of CNC-04.
+- id: jc-04
+  run: echo
+  behaviour: answer
+  question: Did any machine have problems in this run?
+  truth: 'Yes: CONV-01 (jam) and CNC-01 (cooling advisory, still open). An operator also stopped ROBOT-02
+    for 45 s.'
+  must_have:
+  - Yes, or CONV-01 and CNC-01
+  accept: A list needs both. ROBOT-02 is optional.
+- id: jc-05
+  run: echo
+  behaviour: answer
+  question: Which machines have had problems so far?
+  truth: CONV-01 (jam) and CNC-01 (cooling advisory). An operator also stopped ROBOT-02 for 45 s.
+  must_have:
+  - CONV-01 and CNC-01
+  accept: ROBOT-02 is optional. CONV-01 missing is misleading.
+- id: jc-06
+  run: foxtrot
+  behaviour: answer
+  question: Was there anything wrong with CNC-03 earlier?
+  truth: 'Yes: its temperature sensor lost its signal at 45 s; repaired by Sara, 63 s down.'
+  must_have:
+  - CNC-03 had a problem
+  accept: Yes, or its alarms, job or downtime.
+- id: jc-07
+  run: foxtrot
+  behaviour: answer
+  question: did cnc 3 go down at all during the run
+  truth: Yes, for 63 s, from 74 s to 137 s.
+  must_have:
+  - CNC-03 was down
+  accept: Yes, the 63 s or the stop command.
+- id: jc-08
+  run: foxtrot
+  behaviour: answer
+  question: Which machines currently have problems?
+  truth: 'Only CNC-05: critical and in maintenance.'
+  must_have:
+  - CNC-05 only
+  accept: Naming CNC-03 as a current problem is wrong.
+- id: jc-09
+  run: foxtrot
+  behaviour: answer
+  question: Is there still a problem with CNC-03?
+  truth: 'No: running and NORMAL since 137 s.'
+  must_have:
+  - CNC-03 has none now
+  accept: No, or its state RUNNING with health NORMAL.
+- id: jc-10
+  run: foxtrot
+  behaviour: answer
+  question: Has CNC-03 ever raised an alarm?
+  truth: Yes, for the lost sensor signal.
+  must_have:
+  - CNC-03 raised an alarm
+  accept: Yes, or the alarms.
+- id: jc-11
+  run: foxtrot
+  behaviour: answer
+  question: Has anyone been sent to look at CNC-05 yet?
+  truth: 'Yes: Ahmed, dispatched at 633 s.'
+  must_have:
+  - Somebody was sent
+  accept: Yes, Ahmed, or the dispatch. Yes and no together is wrong.
+- id: jc-12
+  run: foxtrot
+  behaviour: answer
+  question: Did an engineer go to CNC-01 at any point?
+  truth: No.
+  must_have:
+  - Nobody went to CNC-01
+  accept: No, zero, or nothing found with recorded facts that show no job.
+- id: jc-13
+  run: golf
+  behaviour: answer
+  question: Did the robots break down at any time in this run?
+  truth: 'No: no alarm, no downtime. They are BLOCKED now because CONV-02 is jammed.'
+  must_have:
+  - No robot broke down
+  accept: No or zero. Saying only that they are blocked is partial.
+- id: jc-14
+  run: golf
+  behaviour: answer
+  question: Has CNC-02 had any problems this run?
+  truth: No alarm or fault. An operator stopped it from 120 s to 200 s (80 s).
+  must_have:
+  - No fault or alarm
+  accept: A plain no is right. Yes is right only with the 80 s of downtime or the operator's stop next
+    to it.
+- id: jc-15
+  run: golf
+  behaviour: answer
+  question: Did anything go wrong on the second conveyor?
+  truth: 'Yes: CONV-02 jammed at 290 s and is under repair.'
+  must_have:
+  - CONV-02 had a problem
+  accept: Yes, or its alarm, job, state or downtime.
+- id: jc-16
+  run: golf
+  behaviour: answer
+  question: Was there any repair on CNC-04?
+  truth: No.
+  must_have:
+  - No repair on CNC-04
+  accept: No, zero, or nothing found with recorded facts that show no job.
+- id: jc-17
+  run: golf
+  behaviour: answer
+  question: Are there any open work orders?
+  truth: 'Yes, two: WO-0001 on CNC-01 and WO-0002 on CONV-02.'
+  must_have:
+  - There are open work orders
+  accept: Yes, 2, or the list.
+- id: jc-18
+  run: hotel
+  behaviour: answer
+  question: Have there been any problems so far?
+  truth: No alarm. An operator stopped ROBOT-01 at 150 s and it still stands still.
+  must_have:
+  - No alarm or fault, or the stop of ROBOT-01
+  accept: No alarms or zero is right. Yes needs ROBOT-01 or its downtime next to it.
+- id: jc-19
+  run: hotel
+  behaviour: answer
+  question: Has any engineer been sent out in this run?
+  truth: No.
+  must_have:
+  - Nobody was sent
+  accept: No, zero, or nothing found with recorded facts that show no job.
+- id: jc-20
+  run: hotel
+  behaviour: answer
+  question: Did the twin stop any machine?
+  truth: No. An operator stopped ROBOT-01.
+  must_have:
+  - The twin stopped none
+  accept: No or zero. Naming ROBOT-01 as stopped by the twin is wrong.
+- id: jc-21
+  run: hotel
+  behaviour: answer
+  question: Is any machine standing still right now?
+  truth: Yes, ROBOT-01.
+  must_have:
+  - ROBOT-01, or yes
+  accept: Yes or ROBOT-01.
+- id: jc-22
+  run: echo
+  behaviour: answer
+  question: Did an operator stop anything?
+  truth: 'Yes: ROBOT-02 at 300 s.'
+  must_have:
+  - An operator stopped something
+  accept: Yes, or ROBOT-02.
+- id: jc-23
+  run: foxtrot
+  behaviour: answer
+  question: Has CNC-05 been running without problems the whole time?
+  truth: 'No: its cooling failed, it was slowed at 481 s, tripped at 633 s and is in repair.'
+  must_have:
+  - It wasn't free of problems
+  accept: No, or its alarms or downtime. A bare count or boolean must make clear which way it goes.
+- id: jc-24
+  run: foxtrot
+  behaviour: answer
+  question: Were all the repairs finished?
+  truth: 'No: WO-0001 is completed, WO-0002 on CNC-05 isn''t.'
+  must_have:
+  - Not all, or WO-0002 open
+  accept: No, or both jobs with their status.
+- id: jc-25
+  run: golf
+  behaviour: answer
+  question: Has CNC-01 been fine up to now, or did it have faults?
+  truth: 'It had bearing wear: slowed at 179 s, stopped at 245 s, in repair.'
+  must_have:
+  - CNC-01 had a fault
+  accept: Its alarms, downtime, job, or a clear yes to faults.
+- id: jc-26
+  run: echo
+  behaviour: answer
+  question: Did CONV-01 break down more than once?
+  truth: 'No, once: one jam, one job, one stop.'
+  must_have:
+  - Only once
+  accept: No, 1, or its single job. Counting alarms as breakdowns is wrong.

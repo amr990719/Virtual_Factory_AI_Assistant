@@ -4,6 +4,7 @@ from collections.abc import Iterator
 
 import pytest
 
+from ai_fixture import clear_graph
 from factory.domain.config import FactoryConfig, load_config
 from factory.persistence.migrate import migrate
 from support.databases import (
@@ -52,6 +53,6 @@ def empty_graph() -> None:
 
     async def empty() -> None:
         async with graph_driver() as driver:
-            await driver.execute_query("MATCH (n) DETACH DELETE n", database_="neo4j")
+            await clear_graph(driver)
 
     asyncio.run(empty())

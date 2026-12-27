@@ -4,7 +4,7 @@ A **simulation-backed digital twin prototype**: a small factory with 5 CNC machi
 
 Its physics and thresholds are illustrative. They are not calibrated for real industrial equipment. The twin uses the same equations as the simulated plant, which makes its job easier than it would be in a real factory.
 
-**Status: Milestone 5 of 6.** The plant and the twin run in a backend with databases, a knowledge graph and a live API. A Unity application shows and controls them, and an assistant answers questions with evidence. It works without a language model, and has not been tested with a real one yet. See the [plan](docs/plan.md).
+**Status: Milestone 5 of 6.** The plant and the twin run in a backend with databases, a knowledge graph and a live API. A Unity application shows and controls them, and an assistant answers questions with evidence. It works with a deterministic router and has also been evaluated with Qwen3 32B on Amazon Bedrock. See the [plan](docs/plan.md).
 
 ## Quickstart
 
@@ -78,6 +78,9 @@ flowchart LR
 - [The assistant](docs/assistant.md): modes, questions, using a model
 - [Twin evaluation](eval/reports/twin.md)
 - [Assistant evaluation](eval/reports/ai.md)
+- The assistant on new questions: [latest, with the versions that were tried](eval/reports/ai_unseen_2.md) and [before](eval/reports/ai_unseen.md)
+- [Cypher-only execution accuracy](eval/reports/ai_cypher_only.md) and [coverage and generalization](eval/reports/ai_cypher_only_coverage.md)
+- [Expanded knowledge graph data coverage](eval/reports/ai_graph_expanded_references.md), [live execution accuracy](eval/reports/ai_graph_expanded.md) and [conversation and generalization](eval/reports/ai_graph_expanded_coverage.md)
 - [Test results](docs/test-results.md)
 - [Decisions](docs/adr/)
 - [Specification](Spec.md)

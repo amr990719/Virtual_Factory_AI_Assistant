@@ -8,6 +8,7 @@ an order, else as a multiset. `compare` returns None for a match, or a short rea
 
 import math
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from itertools import product
 from typing import Any
 
 # The properties that name a node: a node in a column matches an expected scalar through these.
@@ -57,6 +58,31 @@ def compare(expected: list[list[Any]], actual: list[dict[str, Any]], ordered: bo
         return "right rows, wrong order"
     reason = "each expected column has a match, but not in the same rows"
     return _noting_nodes(reason, actual)
+
+
+def compare_parts(
+    expected: list[list[Any]], parts: list[list[dict[str, Any]]], ordered: bool
+) -> str | None:
+    """`compare` for a question that the manager divided: `parts` has the rows of each query.
+
+    The answer is right if one part alone holds the expected rows, if all the parts' rows
+    together are those rows, or if they are after the single rows are joined to the others."""
+    if len(parts) == 1:
+        return compare(expected, parts[0], ordered)
+    together = [row for rows in parts for row in rows]
+    candidates = [*parts, together]
+    if sum(len(rows) != 1 for rows in parts) <= 1:
+        named = [
+            [{f"{i}.{key}": value for key, value in row.items()} for row in rows]
+            for i, rows in enumerate(parts, 1)
+        ]
+        candidates.append(
+            [dict(kv for row in rows for kv in row.items()) for rows in product(*named)]
+        )
+    reasons = [compare(expected, rows, ordered) for rows in candidates]
+    if None in reasons:
+        return None
+    return f"divided into {len(parts)} queries, and no combination fits; the last: {reasons[-1]}"
 
 
 def same_value(expected: Any, actual: Any) -> bool:

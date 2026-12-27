@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from . import tables as t
 from .engine import transaction
+from .graph_data import GraphData, GraphRun, graph_data, graph_runs
 from .outbox import Payload
 
 # Any fixed number: only one projector or rebuild may work at a time, whatever the process.
@@ -108,6 +109,45 @@ class LockedOutbox:
         query = query.where(o.projected_at.is_(None)).order_by(o.outbox_id).limit(limit)
         rows = (await self._db.execute(query)).all()
         return [OutboxEntry(r.outbox_id, r.run_id, r.sequence, r.payload) for r in rows]
+
+    async def runs_for_graph(self) -> list[GraphRun]:
+        return await graph_runs(self._db)
+
+    async def data_for_graph(self, run: GraphRun, after: int, through: int) -> GraphData:
+        return await graph_data(self._db, run, after, through)
+
+    async def first_pending_after(self, run_id: str, outbox_id: int) -> int | None:
+        """The first durable change still outside the selected prefix for this run."""
+        o = t.graph_outbox.c
+        result = await self._db.scalar(
+            select(func.min(o.sequence)).where(
+                o.run_id == run_id, o.outbox_id > outbox_id, o.projected_at.is_(None)
+            )
+        )
+        return int(result) if result is not None else None
+
+    async def pending_through_step(self, run_id: str, sequence: int) -> Sequence[OutboxEntry]:
+        """Complete the step at a batch boundary, preserving the global outbox prefix."""
+        o = t.graph_outbox.c
+        other = (
+            select(func.min(o.outbox_id))
+            .where(o.projected_at.is_(None), o.run_id != run_id)
+            .scalar_subquery()
+        )
+        query = (
+            select(o.outbox_id, o.run_id, o.sequence, o.payload)
+            .where(
+                o.projected_at.is_(None),
+                o.run_id == run_id,
+                o.sequence <= sequence,
+                (o.outbox_id < other) | other.is_(None),
+            )
+            .order_by(o.outbox_id)
+        )
+        return [
+            OutboxEntry(r.outbox_id, r.run_id, r.sequence, r.payload)
+            for r in (await self._db.execute(query)).all()
+        ]
 
     async def mark_projected(self, entries: Sequence[OutboxEntry]) -> None:
         o = t.graph_outbox.c

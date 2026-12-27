@@ -1,23 +1,31 @@
-"""Checks a generated Cypher query before anything runs it. Rejects rather than repairs.
+"""Checks a generated Cypher query before anything runs it. `validate` rejects, never repairs.
 
 It parses a small grammar, and what the grammar doesn't know is rejected. The rules, in
 docs/adr/0018-generated-cypher.md:
 
 - One statement, no comments, no backticks, no backslashes, no parameters except `$run_id`.
 - Clauses: MATCH, OPTIONAL MATCH, WHERE, WITH, RETURN, ORDER BY, LIMIT, UNWIND. Nothing that
-  writes, calls procedures, loads files, administers or opens a subquery.
+  writes, calls procedures, loads files, administers or opens a subquery. UNION joins complete
+  queries: each part is checked on its own, with nothing in scope from the one before.
 - Only known labels and relationship types. A node is introduced with a label, so that the next
   rule can be checked: every node with a run label carries `run_id: $run_id` in its pattern.
 - Patterns are plain nodes and relationships: no inline WHERE, no quantifiers, no path selectors,
-  and only simple values in their property maps. Paths in one scope are connected.
+  and only simple values in their property maps. Paths in one scope are joined: a further path
+  shares a node with the others, equals one of their properties, or names one entity by its ID.
+  At most one path of a scope may be none of these.
 - Functions from a short list, none with a namespace. Variable-length paths only along topology
   relationships, with an upper bound.
 - A step between two nodes of known labels must be one that the graph has (`ENDPOINTS`), in the
   written direction: a query that can only find nothing is refused and the model told why.
   FEEDS needs a direction, because upstream and downstream are both machines.
-- The final LIMIT is forced down to one more than the row cap, or added, so that a cut-off shows.
+- The final LIMIT, of each part of a UNION, is forced down to one more than the row cap, or
+  added, so that a cut-off shows.
 - Bounded work: nothing gathers rows into a list or matches a regular expression, and no clause
   may handle more than `MAX_WORK` values per row. So a row stays small whatever the graph holds.
+
+`repair` comes before that, for slips with a single possible meaning, such as a relationship
+written against the only direction it has. It returns text that `validate` still has to accept, so
+it can't let anything through.
 
 Then `run_generated` asks EXPLAIN for the query type, which must be read-only, and runs it with a
 timeout and a row cap in a transaction that it always rolls back.
@@ -34,19 +42,26 @@ from neo4j.exceptions import DriverError, Neo4jError
 
 from factory.graph.projector import DATABASE
 from factory.graph.queries import QUERY_TIMEOUT_S, GraphUnavailable
-from factory.graph.schema import MARKER_LABEL, RUN_LABELS, TOPOLOGY_LABELS
+from factory.graph.schema import MARKER_LABEL, NODE_PROPERTIES, RUN_LABELS, TOPOLOGY_LABELS
 
 ROW_CAP = 50
 MAX_HOPS = 10
 MAX_CYPHER_CHARS = 2000
 MAX_DEPTH = 25
 MAX_LIST, MAX_TEXT = 100, 500  # what one returned value may hold
+MAX_REASON = 300  # of a message from Neo4j's compiler
 # Values that a clause may handle for one row, counted from above. Neo4j can't interrupt a single
 # expression, and the driver decodes a row on the event loop that the simulation runs on.
 MAX_WORK = 2000
 PROPERTY_WORK, NODE_WORK, PATH_WORK = 2, 20, 400  # a path has several nodes and relationships
 CHARS_PER_VALUE = 10
 CLIENT_TIMEOUT_S = 2 * QUERY_TIMEOUT_S
+# Properties that hold the ID of an entity, never that of the run.
+ENTITY_KEYS = frozenset(
+    {"id", "asset_id", "alert_id", "command_id", "work_order_id", "sensor_id", "event_id",
+     "engineer_id", "buffer_id", "part_id"}
+)  # fmt: skip
+PIN_KEYS = ENTITY_KEYS | {"name"}  # equal to a value, they leave one entity and its records
 
 TOPOLOGY_TYPES = frozenset(
     {"LOCATED_IN", "PART_OF", "HAS_COMPONENT", "CAN_FAIL_WITH", "MONITORS", "RESPONSIBLE_FOR",
@@ -54,7 +69,9 @@ TOPOLOGY_TYPES = frozenset(
 )  # fmt: skip
 RUN_TYPES = frozenset(
     {"STATE_OF", "IN_RUN", "AFFECTS", "RAISED_BY", "SUSPECTED_CAUSE", "TARGETS", "TRIGGERED_BY",
-     "FOR_MACHINE", "ASSIGNED_TO", "ADDRESSES", "CONFIRMED_CAUSE", "REPAIRS"}
+     "FOR_MACHINE", "ASSIGNED_TO", "ADDRESSES", "CONFIRMED_CAUSE", "REPAIRS", "MEASURED_FOR",
+     "READING_OF", "OCCURRED_ON", "ABOUT_ALERT", "ABOUT_ACTION", "ABOUT_ORDER",
+     "INVOLVES_ENGINEER", "HELD_BY"}
 )  # fmt: skip
 LABELS = frozenset(TOPOLOGY_LABELS) | frozenset(RUN_LABELS)
 # Relationship type → (start label, end label), as the projector writes them and GRAPH_SCHEMA in
@@ -67,10 +84,15 @@ ENDPOINTS: dict[str, frozenset[tuple[str, str]]] = {
     "MONITORS": frozenset({("Sensor", "Machine")}),
     "RESPONSIBLE_FOR": frozenset({("Engineer", "Machine")}),
     "FEEDS": frozenset({("Machine", "Machine")}),
-    "STATE_OF": frozenset({("MachineState", "Machine")}),
+    "STATE_OF": frozenset(
+        {
+            ("MachineState", "Machine"),
+            ("MachineStateHistory", "Machine"),
+            ("EngineerState", "Engineer"),
+        }
+    ),
     "IN_RUN": frozenset(
-        (label, "SimulationRun")
-        for label in ("MachineState", "Alert", "ControlAction", "WorkOrder")
+        (label, "SimulationRun") for label in RUN_LABELS if label != "SimulationRun"
     ),
     "AFFECTS": frozenset({("Alert", "Machine")}),
     "RAISED_BY": frozenset({("Alert", "Sensor")}),
@@ -82,6 +104,14 @@ ENDPOINTS: dict[str, frozenset[tuple[str, str]]] = {
     "ADDRESSES": frozenset({("WorkOrder", "Alert")}),
     "CONFIRMED_CAUSE": frozenset({("WorkOrder", "FailureMode")}),
     "REPAIRS": frozenset({("WorkOrder", "Component")}),
+    "MEASURED_FOR": frozenset({("MachineMetrics", "Machine")}),
+    "READING_OF": frozenset({("SensorReading", "Sensor")}),
+    "OCCURRED_ON": frozenset({("Event", "Machine")}),
+    "ABOUT_ALERT": frozenset({("Event", "Alert")}),
+    "ABOUT_ACTION": frozenset({("Event", "ControlAction")}),
+    "ABOUT_ORDER": frozenset({("Event", "WorkOrder")}),
+    "INVOLVES_ENGINEER": frozenset({("Event", "Engineer")}),
+    "HELD_BY": frozenset({("Workpiece", "Machine"), ("Workpiece", "BufferState")}),
 }
 
 CLAUSES = frozenset(
@@ -121,7 +151,19 @@ WRITES = frozenset(
 )  # fmt: skip
 CALLABLE_KEYWORDS = frozenset({"COUNT", "ANY"})
 START = frozenset({"MATCH", "OPTIONAL", "UNWIND", "WITH"})
+YES_OR_NO = (
+    "For a yes/no question use one query without UNION that counts: "
+    "MATCH ... RETURN count(x) > 0 AS found"
+)
 RESERVED = CLAUSES | EXPRESSION_WORDS | FORBIDDEN | {"ALL", "NONE", "SINGLE"}
+# What to write instead of a construct outside the subset.
+INSTEAD = {
+    "EXISTS": "write the path itself as the condition, as in WHERE (m)-[:FEEDS]->(:Machine) or "
+    "WHERE NOT (m)-[:FEEDS]->(:Machine), or count the matches: RETURN count(x) > 0 AS found",
+    "MATCH": "a MATCH can't be nested in an expression: put it before, as a clause of its own, "
+    "and compare with its variables",
+    "SKIP": "use ORDER BY and LIMIT",
+}
 QUANTIFIERS = frozenset({"any", "all", "none", "single"})
 OPERATORS = frozenset({"=", "<>", "<", "<=", ">", ">=", "+", "-", "*", "/", "%"})
 
@@ -149,6 +191,10 @@ class Token:
     kind: str
     text: str
     start: int = field(default=0, compare=False)
+
+    @property
+    def end(self) -> int:
+        return self.start + len(self.text)
 
     @property
     def word(self) -> str:
@@ -188,7 +234,35 @@ def validate(cypher: str, row_cap: int = ROW_CAP) -> str:
 
     The forced LIMIT is one more than `row_cap`, so that `run_generated` can tell a result that
     was cut off from one that has exactly `row_cap` rows. A smaller LIMIT stays as written.
+    Each part of a UNION has a LIMIT of its own.
     """
+    text, tokens = _statement(cypher)
+    edits = []
+    for number, end in _Parser(tokens).query():
+        if number is None:
+            edits.append(_Edit(end, end, f" LIMIT {row_cap + 1}"))
+        else:
+            capped = min(int(number.text), row_cap + 1)
+            edits.append(_Edit(number.start, number.end, str(capped)))
+    return _edited(text, edits)
+
+
+def repair(cypher: str) -> tuple[str, list[str]]:
+    """The query with its unambiguous slips corrected, and what was corrected.
+
+    Only where one reading is possible: a relationship written against the only direction that
+    it has between these labels, a run node without its run, shared topology with one, and
+    `a.b NOT IN list`. Raises Rejected, with the reason, for what is wrong beyond these. The
+    result is not checked: it goes through `validate` like any other query.
+    """
+    text, tokens = _statement(cypher)
+    parser = _Parser(tokens, repairing=True)
+    parser.query()
+    return _edited(text, parser.edits), parser.repairs
+
+
+def _statement(cypher: str) -> tuple[str, list[Token]]:
+    """The text without a final semicolon, and its tokens, if they can be one statement."""
     if len(cypher) > MAX_CYPHER_CHARS:
         raise Rejected("the query is too long")
     tokens = tokenise(cypher)
@@ -202,11 +276,20 @@ def validate(cypher: str, row_cap: int = ROW_CAP) -> str:
     if any(t.kind == "param" and t.text != "$run_id" for t in tokens):
         raise Rejected("the only parameter is $run_id")
     _check_brackets(tokens)
-    number = _Parser(tokens).query()
-    if number is None:
-        return f"{text.rstrip()} LIMIT {row_cap + 1}"
-    capped = min(int(number.text), row_cap + 1)
-    return f"{text[: number.start]}{capped}{text[number.start + len(number.text) :]}".rstrip()
+    return text.rstrip(), tokens
+
+
+@dataclass(frozen=True, slots=True, order=True)
+class _Edit:
+    start: int
+    end: int
+    text: str
+
+
+def _edited(text: str, edits: list[_Edit]) -> str:
+    for edit in sorted(edits, reverse=True):
+        text = text[: edit.start] + edit.text + text[edit.end :]
+    return text
 
 
 def _check_brackets(tokens: list[Token]) -> None:
@@ -233,6 +316,8 @@ class _Step:
     types: tuple[str, ...]
     direction: str
     least: int | None = None
+    first: int = 0  # the places of its first and last token
+    last: int = 0
 
     def text(self, start: str, end: str) -> str:
         inside = (f":{'|'.join(self.types)}" if self.types else "") + (
@@ -243,23 +328,104 @@ class _Step:
         return f"({start}){left}{f'[{inside}]' if inside else ''}{right}({end})"
 
 
+_Value = tuple[str, str] | None  # a variable and its property ("" for itself), or a literal
+
+
+def _equalities(condition: list[Token]) -> list[tuple[_Value, _Value]]:
+    """What a condition surely demands to be equal: its `a.b = c.d`, `a.b = c`, `a.b = 'x'` and
+    `a.b IN ['x', 'y']` that are joined by AND alone. Nothing when it is not that plain."""
+    parts: list[list[Token]] = [[]]
+    depth = 0
+    for token in condition:
+        depth += token.opens - token.closes
+        if depth == 0 and token.word in ("OR", "XOR", "CASE"):
+            return []
+        if depth == 0 and token.word == "AND":
+            parts.append([])
+        else:
+            parts[-1].append(token)
+
+    def value(tokens: list[Token]) -> _Value:
+        """Raises ValueError for anything else."""
+        kinds = [t.kind for t in tokens]
+        if kinds == ["string"] or kinds == ["number"]:
+            return None
+        if kinds == ["name"] and tokens[0].word not in RESERVED:
+            return tokens[0].text, ""
+        if kinds == ["name", "op", "name"] and tokens[1].text == ".":
+            return tokens[0].text, tokens[2].text
+        raise ValueError
+
+    found = []
+    for part in parts:
+        texts = [t.word or t.text for t in part]
+        with contextlib.suppress(ValueError):
+            if "=" in texts:
+                at = texts.index("=")
+                found.append((value(part[:at]), value(part[at + 1 :])))
+            elif (
+                texts[3:5] == ["IN", "["]
+                and texts[-1] == "]"
+                and all(t.kind == "string" or t.text == "," for t in part[5:-1])
+            ):
+                found.append((value(part[:3]), None))
+    return found
+
+
 def _listed(types: tuple[str, ...]) -> str:
     return ", ".join(
         f"({a})-[:{name}]->({b})" for name in types for a, b in sorted(ENDPOINTS[name])
     )
 
 
-class _Parser:
-    """Recursive descent. Each method consumes what it knows or raises Rejected."""
+def _between(start: str, end: str) -> str:
+    """How the graph joins two labels, directly or through one other: for a refusal."""
+    direct, through = [], []
+    for name, pairs in sorted(ENDPOINTS.items()):
+        for a, b in sorted(pairs):
+            if {a, b} == {start, end}:
+                direct.append(f"({a})-[:{name}]->({b})")
+            if name == "IN_RUN" or start not in (a, b):
+                continue
+            middle = b if a == start else a
+            left = f"({start})-[:{name}]->" if a == start else f"({start})<-[:{name}]-"
+            for other, ends in sorted(ENDPOINTS.items()):
+                if other != "IN_RUN" and middle not in (start, end):
+                    if (middle, end) in ends:
+                        through.append(f"{left}({middle})-[:{other}]->({end})")
+                    if (end, middle) in ends:
+                        through.append(f"{left}({middle})<-[:{other}]-({end})")
+    return " or ".join((direct or through)[:3])
 
-    def __init__(self, tokens: list[Token]) -> None:
+
+@dataclass(slots=True)
+class _Path:
+    """A path of a MATCH: what may join it to the others."""
+
+    nodes: set[str]
+    tied: set[str]  # variables whose property or value one of its properties equals
+    pinned: bool  # names one entity by its ID, or is the run
+
+
+class _Parser:
+    """Recursive descent. Each method consumes what it knows or raises Rejected.
+
+    With `repairing`, it notes edits for the slips that `repair` corrects and goes on."""
+
+    def __init__(self, tokens: list[Token], repairing: bool = False) -> None:
         self.tokens = tokens
+        self.repairing = repairing
+        self.edits: list[_Edit] = []
+        self.repairs: list[str] = []
         self.i = 0
         self.depth = 0
         self.bound: set[str] = set()  # variables that hold nodes introduced with a label
         self.labels: dict[str, str] = {}  # of the bound variables introduced with one label
         self.sizes: dict[str, int] = {}  # how many values a variable may hold, at most
         self.work = 0  # of this clause, so far
+        self.tied: set[str] = set()  # of the path being read, as in _Path
+        self.pinned = False
+        self.free = False  # whether the scope has its one path that nothing joins or pins
 
     # --- Tokens ---
 
@@ -286,10 +452,15 @@ class _Parser:
 
     def unexpected(self, what: str) -> Rejected:
         token = self.peek()
+        if token.word == "GROUP" and self.peek(1).word == "BY":
+            return Rejected("Cypher groups implicitly by RETURN or WITH keys; remove GROUP BY")
+        if token.word == "HAVING":
+            return Rejected("Cypher uses WITH and WHERE for aggregate filters; remove HAVING")
         if token.word in WRITES:
             return Rejected(f"{token.word} is not allowed: the query must only read")
         if token.word in FORBIDDEN:
-            return Rejected(f"{token.word} is not allowed in a generated query")
+            instead = f": {INSTEAD[token.word]}" if token.word in INSTEAD else ""
+            return Rejected(f"{token.word} is not allowed in a generated query{instead}")
         seen = token.word if token.word in RESERVED else token.kind
         if token.kind == "op":
             seen = repr(token.text)
@@ -299,6 +470,16 @@ class _Parser:
         """A new variable or alias. Keywords can't be one: Neo4j may read them differently."""
         token = self.peek()
         if token.kind != "name" or (token.word in RESERVED and token.word != "COUNT"):
+            subquery = token.word == "EXISTS" and self.peek(1).text == "{"
+            if (
+                token.word in RESERVED
+                and self.peek(1).text in (":", ")", ",", "{", "=", "")
+                and not subquery
+            ):
+                raise Rejected(
+                    f"{token.word} is a keyword and can't be a name: expected {what}, so use "
+                    f"another one, such as {token.text.lower()}_value"
+                )
             raise self.unexpected(what)
         self.i += 1
         return token.text
@@ -316,8 +497,47 @@ class _Parser:
 
     # --- Clauses ---
 
-    def query(self) -> Token | None:
-        """The number of the final LIMIT, if there is one."""
+    def query(self) -> list[tuple[Token | None, int]]:
+        """For each part of a UNION, or the only one: the number of its final LIMIT, if there is
+        one, and where the part ends in the text."""
+        parts = []
+        kinds: set[bool] = set()
+        reads: list[bool] = []
+        first: list[str] | None = None
+        while True:
+            begin = self.i
+            columns, number = self.part()
+            parts.append((number, self.tokens[self.i - 1].end))
+            reads.append(any(token.word == "MATCH" for token in self.tokens[begin : self.i]))
+            if len(reads) > 1 and not all(reads):
+                # Its row would come back whatever the other parts find: "true" and also "false".
+                raise Rejected(f"each part of a UNION needs a MATCH. {YES_OR_NO}")
+            if first is not None and columns != first:
+                raise Rejected(
+                    "the parts of a UNION must return the same column names in the same order: "
+                    f"{', '.join(first)[:200]}"
+                )
+            first = columns
+            if not self.word("UNION"):
+                if self.word(*CLAUSES):
+                    raise Rejected(
+                        "RETURN must be the last clause: pass values on with WITH, and use one "
+                        "RETURN at the end with one row for each item"
+                    )
+                if self.peek() is not _END:
+                    raise self.unexpected("the end")
+                return parts
+            self.i += 1
+            kinds.add(self.word("ALL"))
+            self.i += self.word("ALL")
+            if len(kinds) > 1:
+                raise Rejected("UNION and UNION ALL can't be mixed")
+            if self.peek().word not in START:
+                raise self.unexpected(f"a query after UNION, starting with MATCH. {YES_OR_NO}")
+            self.bound, self.labels, self.sizes, self.free = set(), {}, {}, False
+
+    def part(self) -> tuple[list[str], Token | None]:
+        """Clauses up to a RETURN: its column names, and the number of its LIMIT."""
         while self.peek() is not _END:
             self.work = 0
             token = self.take()
@@ -326,37 +546,89 @@ class _Parser:
             if token.word == "OPTIONAL":
                 token = self.take()
             if token.word == "MATCH":
-                self.path(bind=True)
+                before, scalars = set(self.bound), set(self.sizes) - self.bound
+                paths = [self.path(bind=True)]
                 while self.at(","):
                     self.i += 1
-                    self.path(bind=True)
-                self.where()
+                    paths.append(self.path(bind=True))
+                self.join(before, scalars, paths, self.where())
             elif token.word == "UNWIND":
                 self.expression()
                 self.sizes[self.alias()] = self.work
             elif token.word == "WITH":
-                self.bound = self.projection()
+                self.bound, _ = self.projection()
+                self.free &= bool(self.bound)
                 self.order()
                 self.limit()
                 self.where()
             elif token.word == "RETURN":
-                self.projection()
+                _, columns = self.projection()
                 self.order()
-                number = self.limit()
-                if self.word(*CLAUSES):
-                    raise Rejected("RETURN must be the last clause")
-                if self.peek() is not _END:
-                    raise self.unexpected("the end")
-                return number
+                return columns, self.limit()
             else:
                 self.i -= 1
                 raise self.unexpected("a clause")
         raise Rejected("the query needs exactly one RETURN, at the end")
 
-    def where(self) -> None:
+    def where(self) -> list[Token]:
+        """The condition's tokens, if there is one."""
+        start = self.i
         if self.word("WHERE"):
             self.i += 1
             self.expression()
+        return self.tokens[start + 1 : self.i]
+
+    def join(
+        self, before: set[str], scalars: set[str], paths: list[_Path], condition: list[Token]
+    ) -> None:
+        """Refuses a path that multiplies the rows of the others, all with all.
+
+        Work is bounded elsewhere (a timeout, a memory limit, the row cap), but such a query
+        mostly answers another question than the one that was asked."""
+        equal = _equalities(condition)
+        joined = set(before)
+        waiting = list(paths)
+        while waiting:
+            for path in waiting:
+                tied, pinned = set(path.tied), path.pinned
+                for left, right in equal:
+                    for mine, other in ((left, right), (right, left)):
+                        if mine is None or mine[0] not in path.nodes:
+                            continue
+                        if other is None:
+                            pinned |= mine[1] in PIN_KEYS
+                        else:
+                            tied.add(other[0])
+                if path.nodes & joined or tied & (joined | scalars) or pinned:
+                    break
+            else:
+                path = waiting[0]
+                if self.free:
+                    raise Rejected(
+                        "a further path must share a node with the paths before it or be tied to "
+                        f"them by an ID{self.tie(joined, path)}"
+                    )
+                self.free = True
+            waiting.remove(path)
+            joined |= path.nodes
+
+    def tie(self, joined: set[str], path: _Path) -> str:
+        """How this path could be tied to the ones before it, as an example."""
+
+        def machine(names: set[str]) -> tuple[str, str] | None:
+            for name in sorted(names):
+                label = self.labels.get(name)
+                if label == "Machine":
+                    return name, "id"
+                if label is not None and "asset_id" in NODE_PROPERTIES[label]:
+                    return name, "asset_id"
+            return None
+
+        ours, theirs = machine(path.nodes), machine(joined)
+        if ours is None or theirs is None:
+            return ""
+        (name, key), (other, other_key) = ours, theirs
+        return f", such as WHERE {name[:40]}.{key} = {other[:40]}.{other_key}"
 
     def alias(self) -> str:
         if not self.word("AS"):
@@ -364,9 +636,11 @@ class _Parser:
         self.i += 1
         return self.name("an alias")
 
-    def projection(self) -> set[str]:
-        """The node variables that a WITH carries on. Everything else leaves the scope."""
+    def projection(self) -> tuple[set[str], list[str]]:
+        """The node variables that a WITH carries on, and the names of all columns. Everything
+        else leaves the scope."""
         kept: set[str] = set()
+        columns: list[str] = []
         labels: dict[str, str] = {}
         sizes: dict[str, int] = {}
         if self.word("DISTINCT"):
@@ -374,6 +648,7 @@ class _Parser:
         while True:
             if self.at("*"):
                 self.i += 1
+                columns.append("*")
                 kept |= self.bound
                 labels |= self.labels
                 sizes |= self.sizes
@@ -384,8 +659,9 @@ class _Parser:
                 variable = self.tokens[start].text
                 alone = self.i == start + 1 and variable in self.bound
                 name = variable
+                columns.append("".join(token.text for token in self.tokens[start : self.i]))
                 if self.word("AS"):
-                    name = self.alias()
+                    name = columns[-1] = self.alias()
                 labels.pop(name, None)
                 if alone:
                     kept.add(name)
@@ -395,7 +671,7 @@ class _Parser:
             if not self.at(","):
                 self.sizes = sizes
                 self.labels = labels
-                return kept
+                return kept, columns
             self.i += 1
 
     def order(self) -> None:
@@ -423,9 +699,10 @@ class _Parser:
 
     # --- Patterns ---
 
-    def path(self, bind: bool) -> None:
+    def path(self, bind: bool) -> _Path:
         """[name =] node (relationship node)*. In a MATCH its new nodes join the scope."""
         known = set(self.bound)
+        self.tied, self.pinned = set(), False
         if bind and self.peek().kind == "name":
             self.sizes[self.name("a node pattern")] = PATH_WORK
             self.expect("=", "a node pattern")
@@ -440,8 +717,17 @@ class _Parser:
         if self.at("+") or self.at("*") or self.at("{") or self.at("("):
             raise Rejected("quantified paths are not allowed")
         variables = {v for v in found if v is not None}
-        if known and not variables & known:
-            raise Rejected("a further path must share a node with the paths before it")
+        if not bind:
+            # In a list, a path is a comprehension: refused there, and with a better reason.
+            new = sorted(variables - known) if not self.at("|") and not self.word("WHERE") else []
+            if new:
+                raise Rejected(
+                    f"a path in a condition can't introduce the variable {new[0][:40]}: put it "
+                    "in a MATCH before, or leave the variable out"
+                )
+            if known and not variables & known:
+                raise Rejected("a path in a condition must share a node with the MATCH before it")
+        return _Path(variables, self.tied - variables, self.pinned)
 
     def joins(self, start: str | None, step: _Step, end: str | None) -> None:
         """Refuses a step that can only find nothing in the graph. Only where that is certain:
@@ -462,9 +748,27 @@ class _Parser:
         if pairs & wanted:
             return
         written = step.text(start, end)
+        if self.repairing and {(b, a) for a, b in wanted} & pairs:
+            self.reverse(step)
+            self.repairs.append(f"reversed {written}")
+            return
+        between = _between(start, end)
         if not step.types:
-            raise Rejected(f"{written} matches nothing: no relationship joins them that way")
-        raise Rejected(f"{written} matches nothing: the graph only has {_listed(step.types)}")
+            raise Rejected(
+                f"{written} matches nothing: no relationship joins them that way"
+                + (f", only {between}" if between else "")
+            )
+        reason = f"{written} matches nothing: the graph only has {_listed(step.types)}"
+        if between and not any(f"[:{name}]" in between for name in step.types):
+            reason += f"; {start} and {end} are joined by {between}"
+        raise Rejected(reason)
+
+    def reverse(self, step: _Step) -> None:
+        first, last = self.tokens[step.first], self.tokens[step.last]
+        if step.direction == "->":
+            self.edits += [_Edit(first.start, first.start, "<"), _Edit(last.start, last.end, "")]
+        else:
+            self.edits += [_Edit(first.start, first.end, ""), _Edit(last.end, last.end, ">")]
 
     def node(self) -> tuple[str | None, str | None]:
         """The variable, if there is one, and the node's label, if it has exactly one known."""
@@ -472,31 +776,57 @@ class _Parser:
         variable = None
         if self.peek().kind == "name":
             variable = self.name("a node variable")
+            if self.at("-") and self.peek(1).kind in ("number", "name"):
+                raise Rejected(
+                    "a variable name can't contain '-': use a simple name, and put an ID such as "
+                    "CNC-01 in the braces as {id: 'CNC-01'}"
+                )
         labels = self.names(LABELS, "label") if self.at(":") else []
-        scoped = self.at("{") and self.properties()
+        previous = self.labels.get(variable) if variable is not None else None
+        if variable is not None and previous is not None and labels and previous not in labels:
+            raise Rejected(
+                f"variable {variable[:40]} already names a node with label {previous}; "
+                f"use a different variable for {' or '.join(labels)}"
+            )
+        known_label = previous or (labels[0] if len(labels) == 1 else None)
+        braces = self.peek()
+        keys: list[str] = []
+        scoped = self.at("{") and self.properties(known_label, keys)
         if self.word("WHERE"):
             raise Rejected("WHERE inside a node pattern is not allowed")
+        close = self.peek()
         self.expect(")", "the end of a node pattern")
         if not labels:
             if variable is None:
-                raise Rejected("anonymous nodes are not allowed: give every node a label")
+                raise Rejected(
+                    "anonymous nodes are not allowed: give every node a label, such as (:Machine)"
+                )
             if variable not in self.bound:
                 raise Rejected(f"node {variable[:40]} needs a label where it first appears")
         run_label = next((label for label in labels if label in RUN_LABELS), None)
-        if run_label is not None and not scoped:
+        if run_label == "SimulationRun" and len(labels) == 1:
+            self.pinned = True  # there is one
+        fixable = "run_id" not in keys and all(label in RUN_LABELS for label in labels)
+        if run_label is not None and not scoped and self.repairing and fixable:
+            scope = "run_id: $run_id"
+            self.edits.append(
+                _Edit(braces.end, braces.end, f"{scope}, ")
+                if keys
+                else _Edit(close.start, close.start, f" {{{scope}}}")
+            )
+            self.repairs.append(f"limited {run_label} to this run")
+        elif run_label is not None and not scoped:
             raise Rejected(
                 f"a run node needs run_id: $run_id in its pattern, so write "
                 f"({(variable or '')[:40]}:{run_label} {{run_id: $run_id}}) here; a WHERE "
                 "condition on run_id is not enough"
             )
-        label = labels[0] if len(labels) == 1 else None
         if variable is not None:
-            if variable not in self.bound and label is not None:
-                self.labels[variable] = label
-            label = label or self.labels.get(variable)
+            if known_label is not None:
+                self.labels[variable] = known_label
             self.bound.add(variable)
             self.sizes[variable] = NODE_WORK
-        return variable, label
+        return variable, known_label
 
     def names(self, known: frozenset[str], what: str) -> list[str]:
         """:A or :A|B"""
@@ -514,15 +844,45 @@ class _Parser:
             if not self.at("|"):
                 return found
 
-    def properties(self) -> bool:
-        """{key: value, ...} with simple values. Whether it has `run_id: $run_id`."""
-        keys: list[str] = []
+    def known_property(self, label: str | None, key: str) -> None:
+        """Reject properties that cannot exist on a node of a known label."""
+        if label is None or key in NODE_PROPERTIES[label]:
+            return
+        if label in RUN_LABELS and key == "version":
+            return
+        if label in TOPOLOGY_LABELS and key == "run_id":
+            raise Rejected(f"{label} is shared topology and has no run_id; remove that filter")
+        allowed = ", ".join(sorted(NODE_PROPERTIES[label]))
+        having = sorted(x for x in NODE_PROPERTIES if key in NODE_PROPERTIES[x])
+        elsewhere = (
+            f". {key} is a property of {' and '.join(having)}" if 0 < len(having) < 4 else ""
+        )
+        raise Rejected(
+            f"{label} has no property {key[:40]!r}; its properties are {allowed}{elsewhere}"
+        )
+
+    def properties(self, label: str | None = None, keys: list[str] | None = None) -> bool:
+        """{key: value, ...} with simple values. Whether it has `run_id: $run_id`. Its keys are
+        added to `keys`."""
+        keys = [] if keys is None else keys
+        first = self.i
+        kept: list[str] = []  # what stays of the pairs when the run is taken out of topology
         scoped = False
         while True:
             self.i += 1  # "{" or ","
             key = self.take()
             if key.kind != "name":
                 raise Rejected("a property name is missing")
+            shared = (
+                self.repairing
+                and label in TOPOLOGY_LABELS
+                and key.text == "run_id"
+                and self.at(":")
+                and self.peek(1).kind == "param"
+            )
+            if not shared:
+                self.known_property(label, key.text)
+            pair = self.i - 1
             self.expect(":", "a property value")
             value = self.take()
             if value.kind == "op" and value.text == "-":
@@ -531,18 +891,34 @@ class _Parser:
                     raise Rejected("a pattern takes only simple values")
             elif value.kind == "name" and value.word not in ("TRUE", "FALSE", "NULL"):
                 self.i -= 1
-                self.name("a simple value")
+                variable = self.name("a simple value")
                 if self.at("."):
                     self.i += 1
-                    if self.take().kind != "name":
+                    prop = self.take()
+                    if prop.kind != "name":
                         raise Rejected("a property name is missing")
+                    self.known_property(self.labels.get(variable), prop.text)
+                self.tied.add(variable)
             elif value.kind not in ("name", "string", "number", "param"):
                 raise Rejected("a pattern takes only simple values")
+            if value.kind == "param" and key.text in ENTITY_KEYS:
+                raise Rejected(
+                    f"$run_id identifies the simulation run, not {key.text}; "
+                    "use the requested entity's identifier"
+                )
             if key.text in keys:
                 raise Rejected("a property appears twice in a pattern")
             keys.append(key.text)
+            self.pinned |= key.text in PIN_KEYS and value.kind == "string"
             scoped |= key.text == "run_id" and value.kind == "param"
+            if not shared:
+                kept.append(" ".join(t.text for t in self.tokens[pair : self.i]))
             if self.at("}"):
+                if len(kept) < len(keys):
+                    rest = f"{{{', '.join(kept)}}}" if kept else ""
+                    braces = _Edit(self.tokens[first].start, self.peek().end, rest)
+                    self.edits.append(braces)
+                    self.repairs.append(f"took run_id out of {label}, which every run shares")
                 self.i += 1
                 return scoped
             if not self.at(","):
@@ -555,7 +931,7 @@ class _Parser:
         )  # fmt: skip
 
     def relationship(self) -> _Step:
-        left = self.at("<")
+        first, left = self.i, self.at("<")
         if left:
             self.i += 1
         self.expect("-", "a relationship")
@@ -581,7 +957,7 @@ class _Parser:
         if right:
             self.i += 1
         direction = "->" if right and not left else "<-" if left and not right else "-"
-        return _Step(tuple(types), direction, least)
+        return _Step(tuple(types), direction, least, first, self.i - 1)
 
     def hops(self, types: list[str]) -> int:
         """*N..M or *..M with M at most MAX_HOPS, or *N for exactly N. The least number."""
@@ -612,14 +988,35 @@ class _Parser:
         self.depth += 1
         if self.depth > 4 * MAX_DEPTH:
             raise Rejected("the query is nested too deeply")
+        start = self.i
         is_path, count = self.operand(), 1
-        while self.operator():
+        while self.not_in(start) or self.operator():
             if is_path and self.tokens[self.i - 1].text in ("+", "*"):
                 raise Rejected("quantified paths are not allowed")
+            start = self.i
             is_path = self.operand()
             count += 1
         self.depth -= 1
         return is_path and count == 1
+
+    def not_in(self, start: int) -> bool:
+        """`a.b NOT IN list`, which Cypher writes NOT a.b IN list. `start`: of the operand."""
+        if not self.word("NOT") or self.peek(1).word != "IN":
+            return False
+        operand = self.tokens[start : self.i]
+        before = self.tokens[start - 1]
+        plain = [t.kind for t in operand] == ["name", "op", "name"] and operand[1].text == "."
+        logical = before.word in ("WHERE", "AND", "OR", "XOR", "WHEN") or before.text == "("
+        if not (self.repairing and plain and logical):
+            raise Rejected("NOT goes before the value: write NOT a.b IN ['x', 'y']")
+        word = self.peek()
+        self.edits += [
+            _Edit(operand[0].start, operand[0].start, "NOT "),
+            _Edit(word.start, self.peek(1).start, ""),
+        ]
+        self.repairs.append("moved NOT in front of the value of IN")
+        self.i += 2
+        return True
 
     def operator(self) -> bool:
         token = self.peek()
@@ -690,6 +1087,8 @@ class _Parser:
         else:
             name = self.name("a value")
             stored = name in self.bound and self.at(".")  # one property of a node
+            if stored and self.peek(1).kind == "name":
+                self.known_property(self.labels.get(name), self.peek(1).text)
             self.spend(PROPERTY_WORK if stored else self.sizes.get(name, 1))
         return False
 
@@ -789,6 +1188,8 @@ class _Parser:
             raise Rejected("collect is not allowed: return one row for each item")
         if token.word in FORBIDDEN - CALLABLE_KEYWORDS:
             raise self.unexpected("a value")
+        if token.word == "MATCH":
+            raise Rejected(INSTEAD["MATCH"])
         if function not in FUNCTIONS:
             raise Rejected(f"function {token.text[:40]} is not allowed")
         self.i += 2
@@ -809,13 +1210,25 @@ class _Parser:
 # --- Running ----------------------------------------------------------------------------------
 
 
+class NotCompiled(Rejected):
+    """Neo4j can't compile the query, such as a variable that WITH dropped. The reason comes from
+    EXPLAIN, before anything runs: it is about the query's text and holds nothing stored, so the
+    model may see it."""
+
+
+def _compiler_reason(message: str | None) -> str:
+    """Neo4j's first line, without the position in a text that the server has changed."""
+    first = (message or "").strip().split("\n")[0]
+    return re.sub(r"\s*\(line \d+, column \d+.*$", "", first)[:MAX_REASON].rstrip(". ")
+
+
 async def run_generated(
     driver: AsyncDriver, query: str, run_id: str, row_cap: int = ROW_CAP
 ) -> tuple[list[dict[str, Any]], int]:
     """The rows, at most `row_cap`, and how many there were up to row_cap + 1.
 
-    Raises Rejected if EXPLAIN finds the query isn't read-only, or if it needs too much time or
-    memory, and GraphUnavailable if the graph can't be asked.
+    Raises NotCompiled if Neo4j can't compile it, Rejected if EXPLAIN finds it isn't read-only or
+    if it needs too much time or memory, and GraphUnavailable if the graph can't be asked.
     """
     statement: LiteralString = query  # checked above: mypy treats LiteralString as str
     parameters = {"run_id": run_id}
@@ -826,9 +1239,16 @@ async def run_generated(
         ):
             transaction = await session.begin_transaction(timeout=QUERY_TIMEOUT_S)
             try:
-                summary = await (
-                    await transaction.run("EXPLAIN " + statement, parameters)
-                ).consume()
+                try:
+                    summary = await (
+                        await transaction.run("EXPLAIN " + statement, parameters)
+                    ).consume()
+                except Neo4jError as error:
+                    if error.code != "Neo.ClientError.Statement.SyntaxError":
+                        raise
+                    raise NotCompiled(
+                        f"Neo4j can't compile it: {_compiler_reason(error.message)}"
+                    ) from error
                 if summary.query_type != "r":
                     raise Rejected(
                         f"EXPLAIN reports query type {summary.query_type!r}, not read-only 'r'"
