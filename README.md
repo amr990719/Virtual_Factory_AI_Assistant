@@ -6,6 +6,10 @@ Its physics and thresholds are illustrative. They are not calibrated for real in
 
 **Status: Milestone 5 of 6.** The plant and the twin run in a backend with databases, a knowledge graph and a live API. A Unity application shows and controls them, and an assistant answers questions with evidence. It works with a deterministic router and has also been evaluated with Qwen3 32B on Amazon Bedrock. See the [plan](docs/plan.md).
 
+![CNC-01 loses its cooling: it heats up, the twin slows it, stops it, has it repaired and restarts it](docs/images/closed-loop.gif)
+
+*Seven simulated minutes, recorded from a live run at 10×: CNC-01 loses its cooling pump, and the twin notices, reacts and brings it back.*
+
 ## Quickstart
 
 With Docker, in PowerShell or Bash:
@@ -19,8 +23,6 @@ docker compose up --build
 This starts the factory, PostgreSQL and Neo4j. Open `http://127.0.0.1:8000/docs` to try the API, or follow [operations.md](docs/operations.md), which also explains the settings and what happens when something fails.
 
 Then open `unity-client/` in Unity 6000.7.1f1, open the scene `Assets/Factory/Scenes/Factory.unity` and press Play. The [guide](docs/unity-client.md) explains how to use the controls.
-
-![The Unity application during a cooling failure](docs/images/advisory.png)
 
 ### Without Docker
 
@@ -48,6 +50,17 @@ Two runs with the same scenario, seed and configuration have the same outcome di
 
 To measure how well the twin detects faults, run `uv run python ../eval/twin_evaluation.py`. It takes about 10 minutes (less with `--seeds 20`) and writes the [report](eval/reports/twin.md).
 
+## What it looks like
+
+| | |
+|---|---|
+| ![The whole factory during normal production](docs/images/factory.png) | ![CNC-01 glows red and has been stopped](docs/images/trip.png) |
+| **Normal production.** Parts go from raw material through 5 CNC machines and 3 robots to finished goods. | **Trip.** CNC-01 passed 95 °C, so the twin stopped it. The green line is the temperature that the twin expected. |
+| ![Ahmed repairs CNC-01](docs/images/repair.png) | ![Omar repairs the jammed conveyor](docs/images/conveyor-jam.png) |
+| **Repair.** Ahmed works on CNC-01. It can't restart before every interlock is clear. | **Another fault.** CONV-01 has jammed: the belt stops, the motor current jumps, and the robots run out of parts. |
+| ![The knowledge graph around CNC-01](docs/images/graph.png) | ![The assistant explains why CNC-01 was stopped](docs/images/assistant.png) |
+| **Knowledge graph.** What CNC-01 is connected to, and what happened to it in this run. | **Assistant.** It explains why CNC-01 was stopped, with the evidence below the answer. |
+
 ## Architecture
 
 ```mermaid
@@ -65,6 +78,54 @@ flowchart LR
     AI --> DB
     AI -.->|optional, only plans| LLM[Language model]
 ```
+
+## The assistant's workflow
+
+The assistant is a [LangGraph](https://docs.langchain.com/oss/python/langgraph/overview) workflow: a manager directs ten specialist agents. Each specialist does one job and reports back, and the manager decides who works next.
+
+```mermaid
+flowchart TB
+    Q([Question]) --> M{{"<b>manager</b><br/>divides the question<br/>and picks who works next"}}
+    M --> A([Answer with evidence])
+
+    M <--> U
+    M <-->|"up to 3 tasks at once"| K
+    M <-->|"demo mode or templates"| T
+    M <--> E
+
+    subgraph U["1 · Understand"]
+        safety["<b>safety</b><br/>refuses commands<br/>and writes"]
+        situation["<b>situation</b><br/>finds the run<br/>and the machines"]
+        reference["<b>reference</b><br/>asks which machine<br/>is meant"]
+    end
+    subgraph K["2 · Query the graph"]
+        writer["<b>query_writer</b><br/>writes and<br/>corrects Cypher"]
+        checker["<b>query_checker</b><br/>lets only valid<br/>read-only queries through"]
+        reader["<b>graph_reader</b><br/>runs the query"]
+    end
+    subgraph T["2 · Or answer without a model"]
+        router["<b>router</b><br/>plans with<br/>fixed rules"]
+        standard["<b>standard_answers</b><br/>runs the server's<br/>own queries"]
+    end
+    subgraph E["3 · Answer"]
+        records["<b>records</b><br/>adds stored facts when<br/>a query found too little"]
+        reporter["<b>reporter</b><br/>writes the answer<br/>from the evidence"]
+    end
+
+    classDef model fill:#ede9fe,stroke:#7c3aed,color:#1e1b4b
+    classDef code fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e
+    class M,writer model
+    class safety,situation,reference,checker,reader,router,standard,records,reporter code
+```
+
+Violet agents can use a language model, blue ones are plain code. For "How hot is CNC-04, and how many parts are finished?":
+
+1. `safety` and `situation` check the question and find the run and CNC-04.
+2. The manager can divide it into two tasks, which are worked on at the same time (only in Cypher-only mode, where the model writes every query).
+3. For each task, `query_writer` writes a query, `query_checker` checks it, and `graph_reader` runs it. A refused query goes back to the writer with the reason, at most twice.
+4. `reporter` writes one answer with two numbered parts.
+
+The model never sees stored data or what a query found, and the assistant can't change anything in the factory. The code is in [workflow.py](backend/src/factory/ai/workflow.py), [manager.py](backend/src/factory/ai/manager.py) and [agents.py](backend/src/factory/ai/agents.py). See [the assistant](docs/assistant.md) for its modes, and [ADR 0023](docs/adr/0023-manager-and-specialists.md) for why it is built this way.
 
 ## Documentation
 
