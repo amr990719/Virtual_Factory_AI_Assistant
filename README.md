@@ -1,5 +1,22 @@
 # Virtual factory
 
+**Ask a factory why a machine stopped, and get an answer with the evidence behind it.**
+
+This project is an AI assistant for a live digital twin. A simulated factory runs in real time. Its digital twin sees only the sensor readings, as it would in a real plant: it notices when a machine behaves abnormally, slows or stops it, sends an engineer, and restarts it when it is safe. The assistant lets you question all of this in plain English:
+
+> *"Why was CNC-01 stopped?"* · *"Which engineer is repairing it, and how long has it been down?"* · *"Which machines depend on CONV-01?"*
+
+**Why Neo4j?** The answer to "why" is rarely in one reading. It is in the connections: a sensor crossed a limit, which raised an alert, which made the twin stop the machine, which opened a work order for an engineer. Neo4j stores the factory as a knowledge graph of these connections, so the assistant can follow the chain from effect to cause, and from one stopped machine to everything that depends on it.
+
+- **A closed loop:** the twin detects a fault, protects the machine, calls a simulated engineer and restarts production without an operator. It is evaluated against faults it was never told about.
+- **A team of AI agents:** a LangGraph manager directs ten specialists, which turn a question into a checked, read-only Cypher query.
+- **Answers you can check:** each answer comes from stored data and shows the queries and rows it rests on. The language model never sees the stored data, and the assistant can't control a machine.
+- **A factory you can watch:** a 3D Unity application shows every machine, repair and alert live, and lets you cause a fault yourself.
+
+Built with Python, FastAPI, SimPy, PostgreSQL, Neo4j, LangGraph and Unity.
+
+---
+
 A **simulation-backed digital twin prototype**: a small factory with 5 CNC machines, 3 robots, 2 conveyors, 20 sensors and 3 maintenance engineers.
 
 Its physics and thresholds are illustrative. They are not calibrated for real industrial equipment. The twin uses the same equations as the simulated plant, which makes its job easier than it would be in a real factory.
