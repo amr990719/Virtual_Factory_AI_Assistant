@@ -154,4 +154,6 @@ Before the graph extension, Qwen3 32B returned the expected rows on all 72 quest
 
 ## Evaluation
 
+[How the assistant is evaluated](evaluation.md) explains the process, the grading and the judge.
+
 `uv run python ../eval/ai_evaluation.py` (from `backend/`, with the test databases) writes [eval/reports/ai.md](../eval/reports/ai.md): accuracy for the demo router, for the template path and for generated queries, the rejection rate for invalid plans and queries, the adversarial prompts, which must all be blocked, and how the demo router copes with phrasings written by somebody else. `eval/cypher_fuzz.py` looks for ways past the query validator: data of another run, writes, and queries without bounds. Without `--live`, the LLM paths use scripted providers that return the expected plans; they test everything except the model's own judgement.
