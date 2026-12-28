@@ -169,10 +169,42 @@ flowchart LR
 
 1. **Known answers.** Every question had a reference answer from the stored runs, and the graph was compared with PostgreSQL first.
 2. **Real workflow.** The assistant's own code checked and ran each query. Only the connection to the model was replaced: Haiku ran in Claude Code agents that exchanged files with the assistant, because no API endpoint for it was available.
-3. **Grading.** In the second round, 991 answers were graded by exact match or by rule. Two separate Haiku judges graded the other 509, and Claude Opus 5.6 settled the cases they left open. [How the grading and the judge work](docs/evaluation.md) explains each step and how far to trust it.
+3. **Grading.** Code marked every answer that it could prove right, and a judge graded the rest: see [How the answers are graded](#how-the-answers-are-graded).
 4. **Fixes.** They came from the failures. For example, the assistant now explains that a healthy robot waits because the next conveyor is jammed, and says when half of a question isn't stored.
 
 **How to read these numbers.** 95.3 % is on questions that the fixes were made for. On 60 new questions of the same kinds, 55 were right (92 %). Language models wrote the questions and graded about a third of the answers, and Opus also wrote the fixes. Questions that compare what several machines did at the same time are still the weakest. The [full report](eval/reports/ai_generated.md) has every group, the method and the limits.
+
+### How the answers are graded
+
+The same fact can be worded in many ways, so comparing rows isn't enough. Code grades first, and only what it can't prove right goes to a **judge**: a language model that compares the assistant's answer with the known truth. The judge isn't part of the app. It only runs after a test.
+
+```mermaid
+flowchart LR
+    A["Answer"] --> C{"<b>Exact check</b><br/>expected rows<br/>or behaviour?"}
+    C -->|yes| OK([Right])
+    C -->|not proven| R{"<b>Rules</b><br/>has every<br/>fact needed?"}
+    R -->|yes| OK
+    R -->|not proven| J["<b>Two judges</b><br/>grade separately"]
+    J -->|agree| G([Right, partly<br/>right or wrong])
+    J -->|disagree| X["<b>Adjudicator</b><br/>settles it"] --> G
+
+    classDef model fill:#ede9fe,stroke:#7c3aed,color:#1e1b4b
+    classDef code fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e
+    class C,R code
+    class J,X model
+```
+
+| Graded by, in the second round | Answers | Right | Partly right | Wrong |
+|---|---:|---:|---:|---:|
+| Code: exact check and rules | 991 | 991 | – | – |
+| Two Claude Haiku 5.5 judges | 471 | 419 | 17 | 35 |
+| Adjudicator, Claude Opus 5.6 | 38 | 19 | 15 | 4 |
+
+- **What the judge sees:** the question, the true rows and the expected behaviour, next to the assistant's answer and its query.
+- **What it decides:** whether a reader gets every fact that was asked for, and whether the answer would make them believe something false.
+- **Can it be trusted?** The two judges gave the same grade for 487 of 508 answers (96 %). That shows they are consistent, not that they are right: Haiku also wrote the queries, and no grading by a person is recorded.
+
+[How the assistant is evaluated](docs/evaluation.md) has the full process, real decisions of the judge, all limits and the commands to repeat it.
 
 ### Other results
 
