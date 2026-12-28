@@ -169,7 +169,7 @@ flowchart LR
 
 1. **Known answers.** Every question had a reference answer from the stored runs, and the graph was compared with PostgreSQL first.
 2. **Real workflow.** The assistant's own code checked and ran each query. Only the connection to the model was replaced: Haiku ran in Claude Code agents that exchanged files with the assistant, because no API endpoint for it was available.
-3. **Grading.** In the second round, 991 answers were graded by exact match or by rule. Two separate Haiku judges graded the other 509, and Claude Opus 5.6 settled the cases they left open.
+3. **Grading.** In the second round, 991 answers were graded by exact match or by rule. Two separate Haiku judges graded the other 509, and Claude Opus 5.6 settled the cases they left open. [How the grading and the judge work](docs/evaluation.md) explains each step and how far to trust it.
 4. **Fixes.** They came from the failures. For example, the assistant now explains that a healthy robot waits because the next conveyor is jammed, and says when half of a question isn't stored.
 
 **How to read these numbers.** 95.3 % is on questions that the fixes were made for. On 60 new questions of the same kinds, 55 were right (92 %). Language models wrote the questions and graded about a third of the answers, and Opus also wrote the fixes. Questions that compare what several machines did at the same time are still the weakest. The [full report](eval/reports/ai_generated.md) has every group, the method and the limits.
@@ -193,6 +193,7 @@ All of this was measured on the simulated factory, not on real equipment.
 - [Plant equations, units and calibration](docs/plant-model.md)
 - [What the twin detects and how it reacts](docs/twin-policy.md)
 - [The assistant](docs/assistant.md): modes, questions, using a model
+- [How the assistant is evaluated](docs/evaluation.md): the process, the judge and its limits
 - [Twin evaluation](eval/reports/twin.md)
 - [Assistant evaluation](eval/reports/ai.md)
 - The assistant on new questions: [latest, with the versions that were tried](eval/reports/ai_unseen_2.md) and [before](eval/reports/ai_unseen.md)
